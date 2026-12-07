@@ -2,6 +2,7 @@ package render
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,7 +25,7 @@ func TestGenerateAndPreserveOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"inventory/Part", "warehouse.parts", "shipment_part_fk", "part_id → id", "dispatch_shipment", "Schema only", "Source:"} {
+	for _, want := range []string{"inventory/Part", "warehouse.parts", "shipment_part_fk", "part_id → id", "dispatch_shipment", "No declared type mapping", "Source:"} {
 		if !strings.Contains(string(first), want) {
 			t.Errorf("missing %q", want)
 		}
@@ -80,5 +81,43 @@ func TestEscaping(t *testing.T) {
 	b, _ := os.ReadFile(out)
 	if strings.Contains(string(b), "<script>alert(1)</script>") || !strings.Contains(string(b), "&lt;script&gt;alert(1)&lt;/script&gt;") {
 		t.Fatal("annotation not escaped")
+	}
+}
+
+func TestGraphLinksIsolatedTablesAndModuleProse(t *testing.T) {
+	if _, err := exec.LookPath("dot"); err != nil {
+		t.Skip("Graphviz unavailable")
+	}
+	dir := t.TempDir()
+	facts, err := os.ReadFile("../model/testdata/model.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts = []byte(strings.Replace(string(facts), "          shipping.shipments:\n", "          warehouse.shelves:\n            owner: inventory\n            evidence: {source: service, path: migrations/V001.sql, line: 1}\n            columns:\n              id: {type: uuid, nullable: false}\n          shipping.shipments:\n", 1))
+	mp := filepath.Join(dir, "facts.yaml")
+	if err := os.WriteFile(mp, facts, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ann := "---\n\nschema_version: 1\nsystems:\n  workshop:\n    modules:\n      inventory:\n        title: Stock room\n        description: Inventory module description.\n"
+	ap := filepath.Join(dir, "annotations.yaml")
+	if err := os.WriteFile(ap, []byte(ann), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "output.html")
+	if err := Generate(mp, ap, out); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(b)
+	for _, want := range []string{"Stock room", "Inventory module description.", "db/warehouse.shelves", `xlink:href="#` + id("workshop", "table", "db/warehouse.shelves") + `"`, "schema-only evidence so far"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(html, "<?xml") || strings.Contains(html, "<!DOCTYPE svg") {
+		t.Error("SVG prolog embedded in HTML")
 	}
 }

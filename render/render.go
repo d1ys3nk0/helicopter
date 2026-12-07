@@ -35,11 +35,12 @@ type graph struct {
 	Key  string
 	SVG  template.HTML
 }
+type module struct{ ID, Title, Description, Anchor string }
 type system struct {
-	ID, Title, Description string
-	Modules                []string
-	Cards                  []card
-	Graphs                 []graph
+	ID, Title, Description, Panel string
+	Modules                       []module
+	Cards                         []card
+	Graphs                        []graph
 }
 type page struct{ Systems []system }
 
@@ -152,11 +153,20 @@ func build(input *model.Input) (page, error) {
 	for _, sid := range keys(input.Systems) {
 		s := input.Systems[sid]
 		a := input.Annotations.Systems[sid]
-		v := system{ID: sid, Title: a.Title, Description: a.Description, Modules: keys(s.Modules)}
+		v := system{ID: sid, Title: a.Title, Description: a.Description, Panel: id(sid, "panel")}
+		for _, name := range keys(s.Modules) {
+			ann := a.Modules[name]
+			title := ann.Title
+			if title == "" {
+				title = name
+			}
+			v.Modules = append(v.Modules, module{ID: name, Title: title, Description: ann.Description, Anchor: id(sid, "module", name)})
+		}
 		if v.Title == "" {
 			v.Title = sid
 		}
-		for _, mod := range v.Modules {
+		for _, module := range v.Modules {
+			mod := module.ID
 			for _, name := range keys(s.Modules[mod].Types) {
 				ref := mod + "/" + name
 				t := s.Types[ref]
@@ -265,7 +275,19 @@ func build(input *model.Input) (page, error) {
 					}
 				}
 				if len(maps) == 0 {
-					add(&c, "Coverage", "Schema only: no declared type mapping", "")
+					coverage := "No declared type mapping"
+					accessed := false
+					for _, operation := range s.Operations {
+						for _, access := range operation.Accesses {
+							if access.Target.Table == ref {
+								accessed = true
+							}
+						}
+					}
+					if !accessed {
+						coverage += "; schema-only evidence so far (no verified operation)"
+					}
+					add(&c, "Coverage", coverage, "")
 				}
 				sec(&c, "Storage mappings", maps)
 				addEdges(&c, s, a, model.Endpoint{Table: ref})
@@ -299,7 +321,11 @@ func build(input *model.Input) (page, error) {
 		if len(joins) > 0 {
 			v.Cards = append(v.Cards, card{ID: id(sid, "joins"), Ref: "joins", Kind: "join views", Title: "Join views", Rows: joins})
 		}
-		for _, mod := range append([]string{""}, v.Modules...) {
+		mods := []string{""}
+		for _, module := range v.Modules {
+			mods = append(mods, module.ID)
+		}
+		for _, mod := range mods {
 			g, err := diagram(sid, mod, s)
 			if err != nil {
 				return p, err
@@ -364,6 +390,13 @@ func diagram(sid, mod string, s *model.System) (graph, error) {
 	var b strings.Builder
 	b.WriteString("digraph G { graph [rankdir=LR, bgcolor=\"transparent\"]; node [shape=box, fontname=\"Helvetica\", fontsize=10]; edge [fontname=\"Helvetica\", fontsize=9];\n")
 	nodes := map[string]bool{}
+	if mod != "" {
+		for ref, table := range s.Tables {
+			if table.Owner == mod {
+				nodes[ref] = true
+			}
+		}
+	}
 	for _, e := range s.Edges {
 		from, to := e.From.Ref(), e.To.Ref()
 		fm, tm := owner(s, e.From), owner(s, e.To)
@@ -379,7 +412,13 @@ func diagram(sid, mod string, s *model.System) (graph, error) {
 		fmt.Fprintf(&b, "%s -> %s [label=%s];\n", strconv.Quote(from), strconv.Quote(to), strconv.Quote(e.Kind+" "+e.Name))
 	}
 	for _, n := range keys(nodes) {
-		fmt.Fprintf(&b, "%s [label=%s];\n", strconv.Quote(n), strconv.Quote(n))
+		kind := "store"
+		if _, ok := s.Tables[n]; ok {
+			kind = "table"
+		} else if _, ok := s.Types[n]; ok {
+			kind = "type"
+		}
+		fmt.Fprintf(&b, "%s [label=%s, URL=%s, tooltip=%s];\n", strconv.Quote(n), strconv.Quote(n), strconv.Quote("#"+id(sid, kind, n)), strconv.Quote("Open "+n))
 	}
 	b.WriteString("}\n")
 	cmd := exec.Command("dot", "-Tsvg")
@@ -390,6 +429,11 @@ func diagram(sid, mod string, s *model.System) (graph, error) {
 	if err != nil {
 		return graph{}, fmt.Errorf("dot for %s / %s: %w: %s", sid, mod, err, strings.TrimSpace(stderr.String()))
 	}
+	start := bytes.Index(out, []byte("<svg"))
+	if start < 0 {
+		return graph{}, fmt.Errorf("dot for %s / %s: output has no SVG", sid, mod)
+	}
+	out = out[start:]
 	name := mod
 	if name == "" {
 		name = "Cross-module"
