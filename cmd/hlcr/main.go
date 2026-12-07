@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/d1ys3nk0/helicopter/model"
+	"github.com/d1ys3nk0/helicopter/render"
 )
 
 func main() {
@@ -16,15 +17,17 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "Usage: hlcr validate --mp MODEL --ap ANNOTATIONS")
+		fmt.Fprintln(stderr, "Usage: hlcr validate --mp MODEL --ap ANNOTATIONS | hlcr generate --mp MODEL --ap ANNOTATIONS -o HTML")
 		return 2
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
-		fmt.Fprintln(stdout, "Usage: hlcr validate --mp MODEL --ap ANNOTATIONS")
+		fmt.Fprintln(stdout, "Usage: hlcr validate --mp MODEL --ap ANNOTATIONS | hlcr generate --mp MODEL --ap ANNOTATIONS -o HTML")
 		return 0
 	case "validate":
 		return validate(args[1:], stdout, stderr)
+	case "generate":
+		return generate(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "hlcr: unknown command %q\n", args[0])
 		return 2
@@ -55,5 +58,33 @@ func validate(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintln(stdout, "Model and annotations are valid.")
+	return 0
+}
+
+func generate(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("hlcr generate", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	mp := flags.String("mp", "", "model facts YAML file")
+	ap := flags.String("ap", "", "annotations YAML file")
+	out := flags.String("o", "", "output HTML file")
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "Usage: hlcr generate --mp MODEL --ap ANNOTATIONS -o HTML")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if *mp == "" || *ap == "" || *out == "" || flags.NArg() != 0 {
+		flags.Usage()
+		return 2
+	}
+	if err := render.Generate(*mp, *ap, *out); err != nil {
+		fmt.Fprintf(stderr, "hlcr: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, "Generated", *out)
 	return 0
 }

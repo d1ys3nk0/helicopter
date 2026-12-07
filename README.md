@@ -53,3 +53,13 @@ go test ./...
 go vet ./...
 go build ./...
 ```
+
+## Generate an offline review
+
+Install Graphviz and make `dot` available on `PATH`. Generation validates both inputs before invoking `dot`, then atomically replaces the requested output only after the complete HTML has been rendered.
+
+```sh
+/tmp/hlcr generate --mp model/testdata/model.yaml --ap model/testdata/annotations.yaml -o /tmp/model-review.html
+```
+
+The self-contained HTML includes module filters, cross-module and module relationship diagrams, searchable type and table inspectors, source citations, storage mappings, SQL constraints and verified operations. Open an inspector to explore its nested details; its link restores the selection, and **Focus relationships** emphasizes its edges. Schema-only tables are marked where no mapping was declared. Native controls support keyboard navigation. Graphviz and fonts must remain fixed for byte-identical output from identical inputs. The document requires no network access.
