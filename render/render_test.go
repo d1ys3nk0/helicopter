@@ -196,3 +196,140 @@ func TestTableCoverageIndependentOfMapping(t *testing.T) {
 		}
 	}
 }
+
+func TestAnnotationTitlesAreRendered(t *testing.T) {
+	dir := t.TempDir()
+	dot := filepath.Join(dir, "dot")
+	if err := os.WriteFile(dot, []byte("#!/bin/sh\nprintf '<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>'\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	facts, err := os.ReadFile("../model/testdata/model.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts = []byte(strings.Replace(string(facts), "id: {type: UUID}", "id: {type: UUID, type_ref: inventory/PartId}", 1))
+	mp := filepath.Join(dir, "facts.yaml")
+	if err := os.WriteFile(mp, facts, 0600); err != nil {
+		t.Fatal(err)
+	}
+	annotations := `---
+
+schema_version: 1
+systems:
+  workshop:
+    title: System title
+    modules:
+      inventory:
+        title: Module title
+        types:
+          PartId:
+            title: Referenced title
+          Part:
+            title: Type title
+            fields:
+              id:
+                title: Field override
+    stores:
+      db:
+        title: Store title
+        tables:
+          shipping.shipments:
+            title: Table title
+            columns:
+              part_id:
+                title: Column title
+            foreign_keys:
+              shipment_part_fk:
+                title: FK title
+    relations:
+      shipment_part:
+        title: Semantic title
+      shipment_part_lookup:
+        title: Lookup title
+    operations:
+      dispatch_shipment:
+        title: Operation title
+`
+	ap := filepath.Join(dir, "annotations.yaml")
+	if err := os.WriteFile(ap, []byte(annotations), 0600); err != nil {
+		t.Fatal(err)
+	}
+	input, err := model.Load(mp, ap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := build(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sys := result.Systems[0]
+	if sys.Title != "System title" || sys.Modules[1].Title != "Module title" {
+		t.Fatalf("system/module titles missing: %+v", sys.Modules)
+	}
+	var part, store, table, operation card
+	for _, c := range sys.Cards {
+		switch c.Ref {
+		case "inventory/Part":
+			part = c
+		case "db":
+			store = c
+		case "db/shipping.shipments":
+			table = c
+		case "dispatch_shipment":
+			operation = c
+		}
+	}
+	if part.Title != "Type title" || store.Title != "Store title" || table.Title != "Table title" || operation.Title != "Operation title" {
+		t.Fatal("card title missing")
+	}
+	find := func(c card, text string) bool {
+		for _, r := range c.Rows {
+			if strings.Contains(r.Detail, text) {
+				return true
+			}
+		}
+		for _, section := range c.Sections {
+			for _, r := range section.Rows {
+				if strings.Contains(r.Detail, text) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if !find(part, "Field override") || find(part, "Referenced title") {
+		t.Error("explicit field title did not override referenced title")
+	}
+	ann := input.Annotations.Systems["workshop"]
+	module := ann.Modules["inventory"]
+	typ := module.Types["Part"]
+	delete(typ.Fields, "id")
+	result, err = build(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range result.Systems[0].Cards {
+		if c.Ref == "inventory/Part" && !find(c, "Referenced title") {
+			t.Error("referenced type title not inherited")
+		}
+	}
+
+	for _, title := range []string{"Column title", "FK title"} {
+		if !find(table, title) {
+			t.Errorf("missing %s", title)
+		}
+	}
+	if !find(part, "Semantic title") {
+		t.Error("missing semantic title")
+	}
+	var foundLookup bool
+	for _, c := range sys.Cards {
+		if find(c, "Lookup title") {
+			foundLookup = true
+		}
+	}
+	if !foundLookup {
+		t.Error("missing lookup title")
+	}
+}

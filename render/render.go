@@ -89,7 +89,7 @@ func endpoint(e model.Endpoint) string {
 	return v
 }
 func prose(p model.Prose) string {
-	return strings.TrimSpace(strings.Join([]string{p.Description, p.Note}, " "))
+	return strings.TrimSpace(strings.Join([]string{p.Title, p.Description, p.Note}, " "))
 }
 func add(c *card, name, value, detail string) { c.Rows = append(c.Rows, row{name, value, detail}) }
 func sec(c *card, name string, rows []row) {
@@ -293,7 +293,10 @@ func build(input *model.Input) (page, error) {
 				addOperations(&c, s, model.Endpoint{Table: ref})
 				v.Cards = append(v.Cards, c)
 			}
-			c := card{ID: id(sid, "store", store), Ref: store, Kind: "store", Title: store, Description: a.Stores[store].Description}
+			c := card{ID: id(sid, "store", store), Ref: store, Kind: "store", Title: a.Stores[store].Title, Description: a.Stores[store].Description}
+			if c.Title == "" {
+				c.Title = store
+			}
 			add(&c, "Kind", st.Kind, "")
 			addOperations(&c, s, model.Endpoint{Store: store})
 			v.Cards = append(v.Cards, c)
@@ -301,7 +304,7 @@ func build(input *model.Input) (page, error) {
 		for _, n := range keys(s.Operations) {
 			x := s.Operations[n]
 			pr := a.Operations[n]
-			c := card{ID: id(sid, "operation", n), Ref: n, Module: x.Module, Kind: "operation", Title: pr.Title, Description: prose(pr), Evidence: ev(x.Evidence, s)}
+			c := card{ID: id(sid, "operation", n), Ref: n, Module: x.Module, Kind: "operation", Title: pr.Title, Description: strings.TrimSpace(strings.Join([]string{pr.Description, pr.Note}, " ")), Evidence: ev(x.Evidence, s)}
 			if c.Title == "" {
 				c.Title = n
 			}

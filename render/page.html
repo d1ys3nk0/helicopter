@@ -153,7 +153,17 @@
       if (!link.getAttribute('xlink:href')) continue;
       link.setAttribute('tabindex', '0');
       link.setAttribute('role', 'link');
-      link.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); location.hash = link.getAttribute('xlink:href'); } });
+      link.addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        const fragment = link.getAttribute('xlink:href');
+        if (location.hash !== fragment) location.hash = fragment;
+        reveal(fragment.slice(1));
+      });
+      link.addEventListener('click', () => {
+        const fragment = link.getAttribute('xlink:href');
+        if (location.hash === fragment) reveal(fragment.slice(1));
+      });
     }
     for (const card of cards) card.querySelector('[data-focus]').addEventListener('click', () => {
       if (card.dataset.module !== module) select(tabs.find(tab => tab.dataset.module === card.dataset.module), false);
@@ -182,8 +192,7 @@
     });
     update();
 
-    function reveal() {
-      const hash = location.hash.slice(1);
+    function reveal(hash = location.hash.slice(1)) {
       const tab = tabs.find(item => item.dataset.anchor && item.dataset.anchor === hash);
       if (tab) { select(tab, false); return; }
       const card = cards.find(item => item.id === hash);
@@ -193,8 +202,9 @@
       update();
       card.open = true;
       card.scrollIntoView();
+      card.querySelector('summary').focus();
     }
-    window.addEventListener('hashchange', reveal);
+    window.addEventListener('hashchange', () => reveal());
     reveal();
   }
 })();
