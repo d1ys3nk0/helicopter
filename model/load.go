@@ -128,6 +128,7 @@ func decodeDocument(file io.Reader, schema *jsonschema.Schema, dest any) error {
 	if err := decoder.Decode(&first); err != nil {
 		return fmt.Errorf("expected one YAML document: %w", err)
 	}
+	// A nil decode error means a second document followed the first.
 	if err := decoder.Decode(&second); err != io.EOF {
 		if err != nil {
 			return err
