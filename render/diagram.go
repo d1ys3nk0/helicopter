@@ -122,9 +122,9 @@ func moduleCounts(links []moduleLink) map[string][2]int {
 	return counts
 }
 
-// moduleGraph renders every module as one node with its link counts; edges are
-// plain arrows showing which module depends on which. Details live in the
-// per-module dependency modal.
+// moduleGraph renders every module as one node; edges show which module
+// depends on which and carry the number of links between the pair. Details
+// live in the per-module dependency modal.
 func moduleGraph(sid string, s *model.System, a model.SystemAnnotations) (graph, []moduleDeps, error) {
 	out := graph{View: "modules"}
 	links := crossModuleLinks(s, a)
@@ -150,9 +150,8 @@ func moduleGraphDOT(sid string, s *model.System, links []moduleLink, counts map[
 	b.WriteString("node [shape=box, style=filled, fillcolor=\"#f0f7fa\", color=\"#7895a5\", fontcolor=\"#203c4d\", fontname=\"Helvetica\", fontsize=11, margin=\"0.22,0.16\"];\n")
 	b.WriteString("edge [color=\"#476a81\", arrowsize=0.7];\n")
 	for _, module := range keys(s.Modules) {
-		label := module + fmt.Sprintf("\nисх: %d · вх: %d", counts[module][0], counts[module][1])
 		fmt.Fprintf(&b, "%s [id=%q, label=%s, URL=%q, tooltip=%s];\n",
-			dotText(module), id(graphID, "module", module), dotText(label), "#"+id(sid, "module-deps", module),
+			dotText(module), id(graphID, "module", module), dotText(module), "#"+id(sid, "module-deps", module),
 			dotText("Открыть зависимости модуля "+module))
 	}
 	for _, from := range keys(s.Modules) {
@@ -165,8 +164,9 @@ func moduleGraphDOT(sid string, s *model.System, links []moduleLink, counts map[
 				continue
 			}
 			color, attributes := edgeStyle(items)
-			fmt.Fprintf(&b, "%s -> %s [id=%q, color=%q, style=%s];\n",
-				dotText(from), dotText(to), id(sid, "module-edge", from, to), color, attributes)
+			fmt.Fprintf(&b, "%s -> %s [id=%q, label=%s, fontname=Helvetica, fontsize=9, fontcolor=\"#203c4d\", labeldistance=1.6, color=%q, style=%s];\n",
+				dotText(from), dotText(to), id(sid, "module-edge", from, to),
+				dotText(fmt.Sprintf("%d", len(items))), color, attributes)
 		}
 	}
 	b.WriteString("}\n")

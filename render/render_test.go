@@ -216,29 +216,46 @@ func TestModuleOverviewGraph(t *testing.T) {
 	links := crossModuleLinks(s, a)
 	counts := moduleCounts(links)
 	dot := moduleGraphDOT("workshop", s, links, counts)
-	// Every module is a compact node with its link counts, even one without
+	// Every module is a plain node named after the module, even one without
 	// cross-module links; the node deep link opens its dependency modal.
 	for _, module := range keys(s.Modules) {
 		if !strings.Contains(dot, dotText(module)+" [") {
 			t.Errorf("module %q missing as overview node", module)
 		}
-		if !strings.Contains(dot, dotText(fmt.Sprintf("%s\nисх: %d · вх: %d", module, counts[module][0], counts[module][1]))) {
-			t.Errorf("module %q node missing its link counts:\n%s", module, dot)
+		if !strings.Contains(dot, dotText(module)+" [id=") || strings.Contains(dot, dotText(module)+fmt.Sprintf(" [id=[^,]*, label=%s", dotText(module))) {
+			t.Errorf("module %q node label must be the module name only:\n%s", module, dot)
 		}
 		if !strings.Contains(dot, "#"+id("workshop", "module-deps", module)) {
 			t.Errorf("module %q node does not link its dependency modal", module)
 		}
 	}
-	// Edges stay plain arrows: no labels and no click targets.
+	// Edges are plain arrows carrying only the link count as a label, no click targets.
+	labeled := 0
 	for _, line := range strings.Split(dot, "\n") {
-		if strings.Contains(line, "->") && strings.Contains(line, "label=") {
-			t.Errorf("overview edge still carries a label: %s", line)
+		if !strings.Contains(line, "->") {
+			continue
 		}
-		if strings.Contains(line, "->") && strings.Contains(line, "URL=") {
+		if strings.Contains(line, "URL=") {
 			t.Errorf("overview edge is still clickable: %s", line)
 		}
+		if strings.Contains(line, "label=") {
+			labeled++
+		}
 	}
-	// The arrow points from the referencing module to the owner module.
+	if labeled == 0 {
+		t.Errorf("no overview edge carries a link count:\n%s", dot)
+	}
+	// The arrow points from the referencing module to the owner module and
+	// its label is the number of links between the pair.
+	pairCount := 0
+	for _, l := range links {
+		if l.from == "dispatch" && l.to == "inventory" {
+			pairCount++
+		}
+	}
+	if !strings.Contains(dot, dotText(fmt.Sprintf("%d", pairCount))) {
+		t.Errorf("dispatch → inventory edge missing its link count %d:\n%s", pairCount, dot)
+	}
 	if !strings.Contains(dot, dotText("dispatch")+" -> "+dotText("inventory")) {
 		t.Errorf("overview edge direction wrong:\n%s", dot)
 	}
