@@ -44,7 +44,7 @@ func diagramDOT(sid, module, view string, s *model.System) (string, bool) {
 	graphID := id(sid, module, view)
 	fmt.Fprintf(&b, "digraph G { graph [id=%q, rankdir=LR, bgcolor=transparent, nodesep=0.28, ranksep=0.75];\n", graphID)
 	b.WriteString("node [shape=box, style=filled, fillcolor=\"#f0f7fa\", color=\"#7895a5\", fontcolor=\"#203c4d\", fontname=\"Helvetica\", fontsize=10, margin=\"0.18,0.12\"];\n")
-	b.WriteString("edge [fontname=\"Helvetica\", fontsize=9, color=\"#476a81\", fontcolor=\"#203c4d\", arrowsize=0.65];\n")
+	b.WriteString("edge [fontname=\"Helvetica\", fontsize=9, labeldistance=1.7, color=\"#476a81\", fontcolor=\"#203c4d\", arrowsize=0.65];\n")
 	nodes := make(map[string]bool)
 	if view == domainView {
 		for name, typ := range s.Modules[module].Types {
