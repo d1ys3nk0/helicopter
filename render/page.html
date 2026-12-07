@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,38 +8,24 @@
     :root { color-scheme: light; font: 14px/1.45 system-ui, sans-serif; color: #202d38; background: #f3f5f7; }
     body { margin: 0; }
     header { background: #1b3444; color: white; padding: 1rem 2rem; }
+    header h1 { margin: 0; }
     main { max-width: 1600px; margin: auto; padding: 1rem; }
     h1, h2, h3 { line-height: 1.2; }
-    nav { display: flex; flex-wrap: wrap; gap: .4rem; margin: 1rem 0; position: sticky; top: 0; background: #f3f5f7; padding: .5rem 0; z-index: 2; }
-    button, input { font: inherit; }
-    button { border: 1px solid #aebcc6; border-radius: 4px; background: white; padding: .35rem .7rem; cursor: pointer; }
-    button[aria-selected=true], button[aria-pressed=true] { background: #244c61; color: white; }
-    input { padding: .35rem; width: min(16rem, 75vw); border: 1px solid #aebcc6; border-radius: 4px; }
-    .views, [role=tablist] { display: flex; flex-wrap: wrap; gap: .4rem; }
-    [role=tablist] { flex-basis: 100%; }
+    button { font: inherit; border: 1px solid #aebcc6; border-radius: 4px; background: white; padding: .3rem .65rem; cursor: pointer; }
+    [role=tablist] { display: flex; flex-wrap: wrap; gap: .35rem; margin: .75rem 0; position: sticky; top: 0; background: #f3f5f7; padding: .5rem 0; z-index: 2; }
+    [role=tab][aria-selected=true] { background: #244c61; color: white; border-color: #244c61; }
     .graph { overflow: auto; max-height: 65vh; background: white; border: 1px solid #d5dfe5; border-radius: 5px; padding: .5rem; }
     .graph svg { display: block; max-width: none; }
     .graph.fit-width svg { max-width: 100%; height: auto; }
-    [data-graph-module] { scroll-margin-top: 7rem; }
-    .graph .node.is-selected polygon, .graph .node a:focus-visible polygon { fill: #ffeba8; stroke: #8d5a12; stroke-width: 2.5; }
-    .graph .node.is-related polygon { stroke: #216482; stroke-width: 2; }
-    .graph .edge.is-related path { stroke: #216482; stroke-width: 2.5; }
-    .graph-controls { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem; margin-bottom: .4rem; }
+    .graph-controls { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; margin-bottom: .4rem; }
     .legend { color: #536b78; font-size: .85rem; margin: 0; }
+    .hint, .module-desc { color: #526b7a; }
+    .diagram-section { margin: 1rem 0 1.5rem; }
+    .diagram-section h3 { margin-bottom: .4rem; }
     .mapping { padding: .5rem 0; border-top: 1px solid #edf1f3; }
     .mapping dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .25rem .5rem; margin: .4rem 0; }
     .mapping dd { margin: 0; }
-    @media (max-width: 560px) {
-      nav { position: static; }
-      main { padding: .65rem; }
-    }
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: .5rem; }
-    .card { background: white; border: 1px solid #d5dfe5; border-radius: 5px; scroll-margin-top: 5rem; }
-    .card > summary { padding: .65rem; cursor: pointer; }
-    .card[open] > summary { border-bottom: 1px solid #e3e9ec; }
-    [data-selected-inspector] .card { margin: .5rem 0; border-color: #b2894a; }
-    .content { padding: .4rem .8rem; }
-    .kind { font-size: .8rem; color: #526b7a; }
+    .kind { font-size: .85rem; color: #526b7a; }
     .ref, code { overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: .9em; }
     .evidence, .detail { color: #536b78; font-size: .85rem; overflow-wrap: anywhere; }
     .row { display: grid; grid-template-columns: minmax(8rem, 1fr) 2fr; gap: .5rem; padding: .3rem 0; border-bottom: 1px solid #edf1f3; }
@@ -50,299 +36,324 @@
     .nested summary { cursor: pointer; font-weight: 600; }
     a { color: #205d81; }
     [hidden] { display: none !important; }
-    .hint { color: #526b7a; }
-    .anchor { float: right; }
+    .backdrop { position: fixed; inset: 0; background: rgba(15, 25, 32, .45); overflow: auto; padding: 5vh 1rem; z-index: 10; }
+    .modal { background: white; border-radius: 6px; max-width: 960px; margin: auto; padding: .6rem 1.2rem 1.2rem; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
+    .modal-bar { display: flex; justify-content: flex-end; }
+    .m-head { border-bottom: 1px solid #e3e9ec; padding-bottom: .5rem; margin-bottom: .6rem; }
+    .m-head h2 { margin: 0; overflow-wrap: anywhere; }
+    .m-sub { margin: .2rem 0 0; }
+    .m-title { font-weight: 600; margin: .5rem 0 0; }
+    @media (max-width: 560px) {
+      [role=tablist] { position: static; }
+      main { padding: .65rem; }
+      .row { grid-template-columns: 1fr; }
+      .row .detail { grid-column: 1; }
+      .backdrop { padding: 2vh .4rem; }
+    }
   </style>
 </head>
 <body>
 <header><h1>Model review</h1><p>Source-linked facts, relationships and verified operations</p></header>
 <main>
 {{range .Systems}}
-{{$panel := .Panel}}<section class="system" data-system="{{.ID}}">
+{{$sid := .ID}}
+<section class="system" data-system="{{$sid}}">
   <h2>{{.Title}}</h2><p>{{.Description}}</p>
-  <nav aria-label="Model navigation">
-    <div role="tablist" aria-label="Modules">
-      {{range $index, $module := .Modules}}<button type="button" role="tab" id="{{.Anchor}}" data-module="{{.ID}}" aria-controls="{{$panel}}" aria-selected="{{if eq $index 0}}true{{else}}false{{end}}" tabindex="{{if eq $index 0}}0{{else}}-1{{end}}">{{.Title}}</button>{{end}}
-    </div>
-    <div class="views" role="group" aria-label="Diagram view">
-      <button type="button" data-view="domain" aria-pressed="true">Domain model</button>
-      <button type="button" data-view="database" aria-pressed="false">Database schema</button>
+  <nav aria-label="Разделы обзора">
+    <div role="tablist">
+      <button type="button" role="tab" id="tab-{{$sid}}-overview" data-tab="overview" aria-controls="panel-{{$sid}}-overview" aria-selected="true" tabindex="0">Связи модулей</button>
+      {{range .Modules}}<button type="button" role="tab" id="tab-{{$sid}}-{{.ID}}" data-tab="{{.ID}}" aria-controls="panel-{{$sid}}-{{.ID}}" aria-selected="false" tabindex="-1">{{.ID}}</button>{{end}}
     </div>
   </nav>
-  <div role="tabpanel" id="{{.Panel}}">
-    {{range .Modules}}<div data-module-info="{{.ID}}" hidden><p>{{.Description}}</p></div>{{end}}
-    {{range .Graphs}}
-      <section data-graph-module="{{.Module}}" data-graph-view="{{.View}}" hidden>
-        <h3>{{if eq .View "domain"}}Domain model{{else}}Database schema{{end}}</h3>
-        {{if .SVG}}
-          <div class="graph-controls">
-            <button type="button" data-fit aria-pressed="false">Fit width</button>
-            <p class="legend">{{if eq .View "domain"}}? = unknown cardinality.{{else}}PK = primary key · FK = foreign key · UQ = part of a unique key or index.{{end}} Dashed boxes belong to another module.</p>
-          </div>
-          <div class="graph" tabindex="0" role="region" aria-label="Scrollable diagram">{{.SVG}}</div>
-        {{else}}<p>No {{if eq .View "domain"}}domain entities{{else}}database tables{{end}} recorded for this module.</p>{{end}}
-      </section>
-    {{end}}
-    <div data-selected-inspector></div>
-    <h3>Inspectors</h3>
-    <div class="inspector-controls">
-      <label>Search <input type="search" placeholder="Name, field or source"></label>
-      <button type="button" data-expand>Expand visible</button><button type="button" data-collapse>Collapse visible</button>
+  <div role="tabpanel" id="panel-{{$sid}}-overview" data-panel="overview" aria-label="Связи модулей">
+    <p class="hint">Каждый узел — модуль: нажмите узел, чтобы открыть вкладку модуля, или ребро, чтобы увидеть полный список связей пары модулей.</p>
+    {{if .Overview.SVG}}
+    <div class="graph-controls">
+      <button type="button" data-fit aria-pressed="false">Подогнать по ширине</button>
+      <p class="legend">Зелёная сплошная — доменные связи · синий пунктир — семантические ссылки · коричневая толстая — физические FK · фиолетовый точечный — подтверждённые обращения приложения.</p>
     </div>
-    <div class="cards">
-      {{range .Cards}}{{if .Module}}{{template "card" .}}{{end}}{{end}}
-    </div>
-    <details data-shared>
-      <summary>Shared storage and constraints</summary>
-      <div class="cards">{{range .Cards}}{{if not .Module}}{{template "card" .}}{{end}}{{end}}</div>
-    </details>
+    <div class="graph" tabindex="0" role="region" aria-label="Прокручиваемая диаграмма">{{.Overview.SVG}}</div>
+    {{else}}<p class="hint">Модули записаны, межмодульных связей нет.</p>{{end}}
   </div>
+  {{range .Modules}}
+  <div role="tabpanel" id="panel-{{$sid}}-{{.ID}}" data-panel="{{.ID}}" aria-label="{{.ID}}" hidden>
+    {{if .Description}}<p class="module-desc">{{.Description}}</p>{{end}}
+    <section class="diagram-section">
+      <h3>Доменная модель</h3>
+      {{if .Domain.SVG}}
+      <div class="graph-controls">
+        <button type="button" data-fit aria-pressed="false">Подогнать по ширине</button>
+        <p class="legend">? = неизвестная кратность. Пунктирные рамки — объекты другого модуля. Нажмите объект, чтобы открыть его описание.</p>
+      </div>
+      <div class="graph" tabindex="0" role="region" aria-label="Прокручиваемая диаграмма">{{.Domain.SVG}}</div>
+      {{else}}<p class="hint">Для этого модуля доменные сущности не записаны.</p>{{end}}
+    </section>
+    <section class="diagram-section">
+      <h3>ERD</h3>
+      {{if .Schema.SVG}}
+      <div class="graph-controls">
+        <button type="button" data-fit aria-pressed="false">Подогнать по ширине</button>
+        <p class="legend">PK = первичный ключ · FK = внешний ключ · UQ = часть уникального ключа или индекса. Пунктирные рамки — таблицы другого модуля. Нажмите таблицу, чтобы открыть её описание.</p>
+      </div>
+      <div class="graph" tabindex="0" role="region" aria-label="Прокручиваемая диаграмма">{{.Schema.SVG}}</div>
+      {{else}}<p class="hint">Для этого модуля таблицы не записаны.</p>{{end}}
+    </section>
+  </div>
+  {{end}}
 </section>
 {{end}}
 </main>
-{{define "card"}}
-<details class="card" id="{{.ID}}" data-module="{{.Module}}" data-card-view="{{.View}}" data-ref="{{.Ref}}">
-  <summary><strong>{{.Title}}</strong> <span class="kind">{{.Kind}}</span><br><span class="ref">{{.Ref}}</span></summary>
-  <div class="content">
-    {{if .View}}<button type="button" data-focus hidden>Focus relationships</button>{{end}} <a class="anchor" href="#{{.ID}}" aria-label="Link to {{.Ref}}">Link</a>
-    {{if .Description}}<p>{{.Description}}</p>{{end}}{{if .Evidence}}<p class="evidence">Source: {{.Evidence}}</p>{{end}}
-    {{if .Mappings}}
-    <details class="nested" open><summary>Storage mappings ({{len .Mappings}})</summary>
-      {{range .Mappings}}
-        <div class="mapping">
-          <a class="ref" href="#{{.Target}}" data-mapping>{{.Ref}}</a>
-          <div class="detail">{{if .Kind}}{{.Kind}} · {{end}}{{.Coverage}}</div>
-          {{if .Fields}}<dl>{{range .Fields}}<dt class="ref">{{.Name}}</dt><dd class="ref">↔ {{.Value}}</dd>{{end}}</dl>{{end}}
-          <div class="evidence">{{.Evidence}}</div>
-        </div>
-      {{end}}
-    </details>
-    {{end}}
-    {{template "rows" .Rows}}
-    {{range .Sections}}<details class="nested"><summary>{{.Name}} ({{len .Rows}})</summary>{{template "rows" .Rows}}</details>{{end}}
+<div class="backdrop" data-backdrop hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-name" data-modal>
+    <div class="modal-bar"><button type="button" data-close aria-label="Закрыть">✕ Закрыть</button></div>
+    <div data-modal-body></div>
   </div>
-</details>
+</div>
+{{range .Systems}}
+{{range .Pairs}}
+<template data-pair="{{.ID}}">
+  <div class="m-head">
+    <h2 id="modal-name">Связи {{.From}} → {{.To}}</h2>
+    <p class="m-sub kind">модули {{.From}} и {{.To}} · всего связей: {{len .Rows}}</p>
+  </div>
+  {{template "rows" .Rows}}
+</template>
+{{end}}
+{{range .Modals}}
+<template data-modal="{{.ID}}" data-module="{{.Module}}" data-ref="{{.Ref}}">
+  <div class="m-head">
+    <h2 id="modal-name">{{.Name}}</h2>
+    <p class="m-sub"><span class="kind">{{.Kind}}</span>{{if .Module}} · модуль-владелец: <a href="#tab-{{.Module}}">{{.Module}}</a>{{end}}</p>
+    <p class="ref">{{.Ref}}</p>
+  </div>
+  {{if .Title}}<p class="m-title">{{.Title}}</p>{{end}}
+  {{if .Description}}<p>{{.Description}}</p>{{end}}
+  {{if .Evidence}}<p class="evidence">Источник: {{.Evidence}}</p>{{end}}
+  {{template "rows" .Rows}}
+  {{range .Sections}}
+  <details class="nested"{{if eq .Name "Связи"}} open{{end}}><summary>{{.Name}} ({{len .Rows}})</summary>{{template "rows" .Rows}}</details>
+  {{end}}
+  {{if .Mappings}}
+  <details class="nested" open><summary>Маппинги хранилища ({{len .Mappings}})</summary>
+    {{range .Mappings}}
+    <div class="mapping">
+      <a class="ref" href="#{{.Target}}">{{.Ref}}</a>
+      <div class="detail">{{if .Kind}}{{.Kind}} · {{end}}{{.Coverage}}</div>
+      {{if .Fields}}<dl>{{range .Fields}}<dt class="ref">{{.Name}}</dt><dd class="ref">↔ {{.Value}}</dd>{{end}}</dl>{{end}}
+      <div class="evidence">{{.Evidence}}</div>
+    </div>
+    {{end}}
+  </details>
+  {{end}}
+</template>
+{{end}}
 {{end}}
 {{define "rows"}}
 {{range .}}<div class="row"><strong>{{.Name}}</strong><span>{{.Value}}</span>{{if .Detail}}<span class="detail">{{.Detail}}</span>{{end}}</div>{{end}}
 {{end}}
 <script>
 (() => {
-  for (const root of document.querySelectorAll('.system')) {
-    const tabs = [...root.querySelectorAll('[role=tab]')];
-    const views = [...root.querySelectorAll('[data-view]')];
-    const cards = [...root.querySelectorAll('.card')];
-    const cardsByID = new Map(cards.map(card => [card.id, card]));
-    const graphs = [...root.querySelectorAll('[data-graph-module]')];
-    const input = root.querySelector('input');
-    const panel = root.querySelector('[role=tabpanel]');
-    const shared = root.querySelector('[data-shared]');
-    const selectedInspector = root.querySelector('[data-selected-inspector]');
-    const inspectorPosition = document.createComment('Selected inspector position');
-    let module = tabs[0].dataset.module;
-    let view = 'domain';
-    let selectedCard = null;
-    let showNeighbors = false;
+  const backdrop = document.querySelector('[data-backdrop]');
+  const modal = backdrop.querySelector('[data-modal]');
+  const modalBody = backdrop.querySelector('[data-modal-body]');
+  const closeBtn = backdrop.querySelector('[data-close]');
 
-    function update() {
-      const query = input.value.toLocaleLowerCase();
-      for (const card of cards) {
-        const { module: owner, cardView } = card.dataset;
-        card.hidden = !!((owner && owner !== module) || (cardView && cardView !== view) ||
-          (query && !card.textContent.toLocaleLowerCase().includes(query)));
+  // Every object and module-pair list lives in a template keyed by its deep-link id.
+  const templates = new Map();
+  for (const tpl of document.querySelectorAll('template[data-modal]')) {
+    templates.set(tpl.dataset.modal, { tpl, type: 'modal', module: tpl.dataset.module || '', ref: tpl.dataset.ref });
+  }
+  for (const tpl of document.querySelectorAll('template[data-pair]')) {
+    templates.set(tpl.dataset.pair, { tpl, type: 'pair' });
+  }
+
+  // Ref texts (full and store-stripped) resolve to modal templates for auto-linking.
+  const refIDs = new Map();
+  for (const [tid, entry] of templates) {
+    if (entry.type !== 'modal' || !entry.ref) continue;
+    refIDs.set(entry.ref, tid);
+    const slash = entry.ref.indexOf('/');
+    if (slash >= 0 && entry.ref.slice(slash + 1).includes('.')) refIDs.set(entry.ref.slice(slash + 1), tid);
+  }
+  const escaped = [...refIDs.keys()].sort((a, b) => b.length - a.length)
+    .map(ref => ref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const refPattern = escaped.length ? '(^|[^A-Za-z0-9_$-])(' + escaped.join('|') + ')(?![A-Za-z0-9_$.-])' : '';
+
+  function linkify(container) {
+    if (!refPattern) return;
+    const pattern = new RegExp(refPattern, 'g');
+    for (const span of container.querySelectorAll('.row span, .detail, dd')) {
+      const value = span.textContent;
+      const contents = document.createDocumentFragment();
+      let position = 0;
+      for (const match of value.matchAll(pattern)) {
+        const start = match.index + match[1].length;
+        contents.append(value.slice(position, start));
+        const link = document.createElement('a');
+        link.href = '#' + refIDs.get(match[2]);
+        link.textContent = match[2];
+        contents.append(link);
+        position = start + match[2].length;
       }
-      for (const graph of graphs) graph.hidden = graph.dataset.graphModule !== module || graph.dataset.graphView !== view;
-      for (const info of root.querySelectorAll('[data-module-info]')) info.hidden = info.dataset.moduleInfo !== module;
-      for (const tab of tabs) {
-        const active = tab.dataset.module === module;
-        tab.setAttribute('aria-selected', String(active));
-        if (active) panel.setAttribute('aria-labelledby', tab.id);
-        tab.tabIndex = active ? 0 : -1;
-      }
-      for (const control of views) control.setAttribute('aria-pressed', String(control.dataset.view === view));
-    }
-
-    function choose(tab, nextView = 'domain', changeHash = true) {
-      showNeighbors = false;
-      restoreInspector();
-      selectedCard = null;
-      module = tab.dataset.module;
-      view = nextView;
-      update();
-      highlight();
-      if (changeHash) {
-        const fragment = '#' + tab.id + (view === 'database' ? '-database' : '');
-        if (location.hash !== fragment) location.replace(fragment);
+      if (position) {
+        contents.append(value.slice(position));
+        span.replaceChildren(contents);
       }
     }
+  }
 
-    function restoreInspector() {
-      if (inspectorPosition.parentNode) inspectorPosition.replaceWith(selectedInspector.firstElementChild);
+  const systems = [...document.querySelectorAll('.system')].map(root => {
+    const state = {
+      root,
+      tabs: [...root.querySelectorAll('[role=tab]')],
+      panels: [...root.querySelectorAll('[role=tabpanel]')],
+      current: 'overview',
+      select(name) {
+        if (!this.panels.some(panel => panel.dataset.panel === name)) name = 'overview';
+        this.current = name;
+        selected = state;
+        for (const tab of this.tabs) {
+          const active = tab.dataset.tab === name;
+          tab.setAttribute('aria-selected', String(active));
+          tab.tabIndex = active ? 0 : -1;
+        }
+        for (const panel of this.panels) {
+          panel.hidden = panel.dataset.panel !== name;
+          if (!panel.hidden) focusableLinks(panel);
+        }
+      },
+    };
+    return state;
+  });
+  let selected = systems[0];
+
+  function focusableLinks(scope) {
+    for (const link of scope.querySelectorAll('svg a')) {
+      if (!link.hasAttribute('tabindex')) link.setAttribute('tabindex', '0');
     }
+  }
 
-    for (const tab of tabs) {
-      tab.addEventListener('click', () => choose(tab));
+  for (const state of systems) {
+    for (const tab of state.tabs) {
+      tab.addEventListener('click', () => { closeModal(); navigate(hashForTab(tab)); });
       tab.addEventListener('keydown', event => {
-        const index = tabs.indexOf(tab);
+        const index = state.tabs.indexOf(tab);
         let next;
-        if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-        else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+        if (event.key === 'ArrowRight') next = (index + 1) % state.tabs.length;
+        else if (event.key === 'ArrowLeft') next = (index + state.tabs.length - 1) % state.tabs.length;
         else if (event.key === 'Home') next = 0;
-        else if (event.key === 'End') next = tabs.length - 1;
+        else if (event.key === 'End') next = state.tabs.length - 1;
         else return;
         event.preventDefault();
-        tabs[next].focus();
-        choose(tabs[next]);
+        state.tabs[next].focus();
+        state.tabs[next].click();
       });
     }
-    for (const control of views) control.addEventListener('click', () => {
-      if (view !== control.dataset.view) choose(tabs.find(tab => tab.dataset.module === module), control.dataset.view);
-    });
-    for (const graph of graphs) {
-      const fit = graph.querySelector('[data-fit]');
-      fit?.addEventListener('click', () => {
-        const enabled = graph.querySelector('.graph').classList.toggle('fit-width');
-        fit.setAttribute('aria-pressed', String(enabled));
-      });
-    }
-    input.addEventListener('input', update);
-    root.querySelector('[data-expand]').addEventListener('click', () => {
-      for (const card of cards) if (!card.hidden && (card.dataset.module || shared.open)) card.open = true;
-    });
-    root.querySelector('[data-collapse]').addEventListener('click', () => {
-      for (const card of cards) if (!card.hidden) card.open = false;
-    });
-
-    // Link references in inspector rows using DOM text nodes.
-    const refs = new Map(cards.filter(card => card.dataset.ref !== 'joins').map(card => [card.dataset.ref, card]));
-    const escaped = [...refs.keys()].sort((a, b) => b.length - a.length)
-      .map(ref => ref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    if (escaped.length) {
-      const pattern = new RegExp('(^|[^A-Za-z0-9_$-])(' + escaped.join('|') + ')(?![A-Za-z0-9_$-])', 'g');
-      for (const span of root.querySelectorAll('.row span')) {
-        const value = span.textContent;
-        const contents = document.createDocumentFragment();
-        let position = 0;
-        for (const match of value.matchAll(pattern)) {
-          const start = match.index + match[1].length;
-          contents.append(value.slice(position, start));
-          const link = document.createElement('a');
-          link.href = '#' + refs.get(match[2]).id;
-          link.textContent = match[2];
-          contents.append(link);
-          position = start + match[2].length;
-        }
-        if (position) {
-          contents.append(value.slice(position));
-          span.replaceChildren(contents);
-        }
-      }
-    }
-
-    const nodeIDs = new Set();
-    function nodeLink(node) {
-      const link = node.querySelector('a');
-      return link?.getAttribute('href') || link?.getAttribute('xlink:href') || '';
-    }
-    for (const node of root.querySelectorAll('.graph g.node')) {
-      const link = node.querySelector('a');
-      if (!link || !nodeLink(node)) continue;
-      nodeIDs.add(nodeLink(node).slice(1));
-      link.setAttribute('tabindex', '0');
-      link.setAttribute('role', 'link');
-      link.addEventListener('keydown', event => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          follow(nodeLink(node));
-        }
-      });
-    }
-    for (const card of cards) {
-      const focus = card.querySelector('[data-focus]');
-      if (!focus || !nodeIDs.has(card.id)) continue;
-      focus.hidden = false;
-      focus.addEventListener('click', () => {
-        selectedCard = card;
-        showNeighbors = true;
-        highlight()?.querySelector('a')?.focus();
-      });
-    }
-
-    function highlight() {
-      let selectedNode;
-      for (const graph of graphs) {
-        if (graph.hidden) continue;
-        const neighbors = new Set();
-        for (const edge of graph.querySelectorAll('g.edge')) {
-          const endpoints = edge.querySelector('title').textContent.split('->');
-          const related = showNeighbors && endpoints.includes(selectedCard?.dataset.ref);
-          edge.classList.toggle('is-related', related);
-          if (related) for (const ref of endpoints) neighbors.add(ref);
-        }
-        for (const node of graph.querySelectorAll('g.node')) {
-          const selected = !!selectedCard && nodeLink(node) === '#' + selectedCard.id;
-          node.classList.toggle('is-selected', selected);
-          node.classList.toggle('is-related', !selected && neighbors.has(node.querySelector('title').textContent));
-          if (selected) selectedNode = node;
-        }
-      }
-      return selectedNode;
-    }
-
-    function follow(fragment, showDiagram = false) {
-      if (location.hash !== fragment) location.hash = fragment;
-      reveal(fragment.slice(1), showDiagram);
-    }
-
-    root.addEventListener('click', event => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const link = event.target.closest('a');
-      const fragment = link?.getAttribute('href') || link?.getAttribute('xlink:href');
-      if (!fragment?.startsWith('#') || !cardsByID.has(fragment.slice(1))) return;
-      if (link.classList.contains('anchor')) return;
-      event.preventDefault();
-      follow(fragment, link.hasAttribute('data-mapping'));
-    });
-
-    function reveal(hash = location.hash.slice(1), showDiagram = false) {
-      const tab = hash ? tabs.find(item => hash === item.id || hash === item.id + '-database') : tabs[0];
-      if (tab) {
-        const nextView = hash.endsWith('-database') ? 'database' : 'domain';
-        if (tab.dataset.module !== module || nextView !== view || selectedCard) choose(tab, nextView, false);
-        return;
-      }
-      const card = cardsByID.get(hash);
-      if (!card) return;
-      restoreInspector();
-      if (card.dataset.module) module = card.dataset.module;
-      else shared.open = true;
-      if (card.dataset.cardView) view = card.dataset.cardView;
-      selectedCard = card;
-      showNeighbors = false;
-      input.value = '';
-      update();
-      const node = highlight();
-      const diagram = node?.closest('.graph');
-      if (diagram) {
-        const bounds = node.getBoundingClientRect();
-        const viewport = diagram.getBoundingClientRect();
-        diagram.scrollLeft += bounds.left - viewport.left - (viewport.width - bounds.width) / 2;
-        diagram.scrollTop += bounds.top - viewport.top - (viewport.height - bounds.height) / 2;
-      }
-      card.open = true;
-      if (card.dataset.module) {
-        card.before(inspectorPosition);
-        selectedInspector.append(card);
-      }
-      card.querySelector('summary').focus({ preventScroll: showDiagram && !!diagram });
-      if (showDiagram && diagram) diagram.closest('[data-graph-module]').scrollIntoView();
-    }
-    update();
-    window.addEventListener('hashchange', () => {
-      if (!selectedCard?.open || location.hash !== '#' + selectedCard.id) reveal();
-    });
-    reveal();
+    state.select('overview');
   }
+
+  function hashForTab(tab) {
+    return tab.dataset.tab === 'overview' ? '#overview' : '#tab-' + tab.dataset.tab;
+  }
+
+  let lastFocus = null;
+  function openModal(entry) {
+    if (backdrop.hidden) lastFocus = document.activeElement;
+    modalBody.replaceChildren(entry.tpl.content.cloneNode(true));
+    linkify(modalBody);
+    backdrop.hidden = false;
+    closeBtn.focus();
+  }
+  function closeModal() {
+    if (backdrop.hidden) return;
+    backdrop.hidden = true;
+    modalBody.replaceChildren();
+    if (lastFocus && lastFocus.isConnected) lastFocus.focus();
+    lastFocus = null;
+  }
+  closeBtn.addEventListener('click', () => {
+    closeModal();
+    history.replaceState(null, '', hashForTab(selected.tabs.find(tab => tab.getAttribute('aria-selected') === 'true')));
+  });
+
+  document.addEventListener('keydown', event => {
+    if (backdrop.hidden) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const link = event.target.closest?.('svg a');
+      if (!link) return;
+      event.preventDefault();
+      link.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeBtn.click();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = [...modal.querySelectorAll('a[href], button, summary')].filter(el => el.offsetParent !== null || el === closeBtn);
+    if (!focusable.length) return;
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
+
+  document.addEventListener('click', event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.('a');
+    if (!link) return;
+    const fragment = link.getAttribute('href') || link.getAttribute('xlink:href');
+    if (!fragment || !fragment.startsWith('#')) return;
+    const target = decodeURIComponent(fragment.slice(1));
+    if (!templates.has(target) && !isTabAnchor(target)) return;
+    event.preventDefault();
+    navigate(fragment);
+  });
+
+  function isTabAnchor(target) {
+    if (!target.startsWith('tab-')) return false;
+    const name = target.slice(4);
+    return systems.some(state => state.tabs.some(tab => tab.dataset.tab === name));
+  }
+
+  function navigate(fragment) {
+    if (location.hash === fragment) applyHash();
+    else location.hash = fragment;
+  }
+
+  function applyHash() {
+    const hash = decodeURIComponent(location.hash.slice(1));
+    if (!hash || hash === 'overview') {
+      closeModal();
+      for (const state of systems) state.select('overview');
+      return;
+    }
+    const entry = templates.get(hash);
+    if (entry) {
+      if (entry.type === 'modal' && entry.module) {
+        const state = systems.find(item => item.tabs.some(tab => tab.dataset.tab === entry.module));
+        if (state) state.select(entry.module);
+      }
+      openModal(entry);
+      return;
+    }
+    if (hash.startsWith('tab-')) {
+      const name = hash.slice(4);
+      const state = systems.find(item => item.tabs.some(tab => tab.dataset.tab === name));
+      if (state) { closeModal(); state.select(name); }
+    }
+  }
+
+  for (const btn of document.querySelectorAll('[data-fit]')) {
+    btn.addEventListener('click', () => {
+      const graph = btn.parentElement.parentElement.querySelector('.graph');
+      const enabled = graph.classList.toggle('fit-width');
+      btn.setAttribute('aria-pressed', String(enabled));
+    });
+  }
+
+  window.addEventListener('hashchange', applyHash);
+  applyHash();
 })();
 </script>
 </body>

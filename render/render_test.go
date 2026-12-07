@@ -27,7 +27,7 @@ func TestGenerateAndPreserveOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"inventory/Part", "warehouse.parts", "shipment_part_fk", "part_id → id", "dispatch_shipment", "No declared type mapping", "Source:"} {
+	for _, want := range []string{"inventory/Part", "warehouse.parts", "shipment_part_fk", "part_id → id", "dispatch_shipment", "Нет объявленного маппинга типа", "Источник:"} {
 		if !strings.Contains(string(first), want) {
 			t.Errorf("missing %q", want)
 		}
@@ -120,7 +120,7 @@ func TestEscaping(t *testing.T) {
 	}
 }
 
-func TestGraphLinksIsolatedTablesAndModuleProse(t *testing.T) {
+func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 	if _, err := exec.LookPath("dot"); err != nil {
 		t.Skip("Graphviz unavailable")
 	}
@@ -148,7 +148,31 @@ func TestGraphLinksIsolatedTablesAndModuleProse(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(b)
-	for _, want := range []string{"Stock room", "Inventory module description.", "db/warehouse.shelves", `xlink:href="#` + id("workshop", "table", "db/warehouse.shelves") + `"`, "Schema-only evidence so far", "semantic_reference · shipment_part", "application_lookup · shipment_part_lookup", "Confirmed Java read", `stroke-dasharray=`} {
+	// The first tab is the module overview; module tabs use the exact YAML keys.
+	for _, want := range []string{">Связи модулей</button>", `data-tab="inventory" aria-controls="panel-workshop-inventory" aria-selected="false" tabindex="-1">inventory</button>`, `data-tab="dispatch" aria-controls="panel-workshop-dispatch" aria-selected="false" tabindex="-1">dispatch</button>`, "Inventory module description."} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	// Inspector lists, search and their controls are gone from the page.
+	for _, gone := range []string{"Inspectors", "type=\"search\"", "data-expand", "data-collapse", "<details class=\"card\""} {
+		if strings.Contains(html, gone) {
+			t.Errorf("page still contains %q", gone)
+		}
+	}
+	// Both diagrams live in every module tab.
+	if got := strings.Count(html, "<h3>Доменная модель</h3>"); got < 2 {
+		t.Errorf("domain sections = %d, want one per module tab", got)
+	}
+	if got := strings.Count(html, "<h3>ERD</h3>"); got < 2 {
+		t.Errorf("ERD sections = %d, want one per module tab", got)
+	}
+	for _, want := range []string{`data-panel="inventory"`, `data-panel="dispatch"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	for _, want := range []string{"db/warehouse.shelves", `xlink:href="#` + id("workshop", "table", "db/warehouse.shelves") + `"`, "Пока только схема", "semantic_reference · shipment_part", "application_lookup · shipment_part_lookup", "Подтверждённое чтение Java", `stroke-dasharray=`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -171,9 +195,50 @@ func TestGraphLinksIsolatedTablesAndModuleProse(t *testing.T) {
 		t.Errorf("unexpected database diagram:\n%s", database)
 	}
 	for _, target := range []string{id("workshop", "type", "inventory/Part"), id("workshop", "table", "db/warehouse.parts")} {
-		if !strings.Contains(html, `href="#`+target+`" data-mapping`) {
+		if !strings.Contains(html, `href="#`+target+`"`) {
 			t.Errorf("missing mapping link to %s", target)
 		}
+	}
+}
+
+func TestModuleOverviewGraph(t *testing.T) {
+	input, err := model.Load("../model/testdata/model.yaml", "../model/testdata/annotations.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := input.Systems["workshop"]
+	a := input.Annotations.Systems["workshop"]
+	dot, pairs := moduleGraphDOT("workshop", s, a)
+	// Every module is a node, even one without cross-module links.
+	for _, module := range keys(s.Modules) {
+		if !strings.Contains(dot, dotText(module)+" [") {
+			t.Errorf("module %q missing as overview node", module)
+		}
+	}
+	// The dispatch → inventory group merges the domain relation, the semantic
+	// reference, the FK and the confirmed application access.
+	var found pairList
+	for _, p := range pairs {
+		if p.From == "dispatch" && p.To == "inventory" {
+			found = p
+		}
+	}
+	if found.ID == "" {
+		t.Fatalf("missing dispatch → inventory pair: %+v", pairs)
+	}
+	var rows []string
+	for _, r := range found.Rows {
+		rows = append(rows, r.Name+" "+r.Value+" "+r.Detail)
+	}
+	joined := strings.Join(rows, "\n")
+	for _, want := range []string{"belongs_to", "semantic_reference", "physical_fk", "application_access", "part_id → id", "dispatch/Shipment.partId → inventory/Part"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("pair rows missing %q:\n%s", want, joined)
+		}
+	}
+	// The arrow points from the referencing module to the owner module.
+	if !strings.Contains(dot, dotText("dispatch")+" -> "+dotText("inventory")) {
+		t.Errorf("overview edge direction wrong:\n%s", dot)
 	}
 }
 
@@ -202,7 +267,7 @@ func TestTableCoverageIndependentOfMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	var mapped, runtime card
-	for _, c := range result.Systems[0].Cards {
+	for _, c := range result.Systems[0].Modals {
 		switch c.Ref {
 		case "db/warehouse.parts":
 			mapped = c
@@ -213,21 +278,21 @@ func TestTableCoverageIndependentOfMapping(t *testing.T) {
 	coverage := func(c card) string {
 		var values []string
 		for _, r := range c.Rows {
-			if r.Name == "Coverage" {
+			if r.Name == "Покрытие" {
 				values = append(values, r.Value)
 			}
 		}
 		return strings.Join(values, " ")
 	}
-	if got := coverage(mapped); !strings.Contains(got, "Schema-only evidence") || strings.Contains(got, "No declared type mapping") {
+	if got := coverage(mapped); !strings.Contains(got, "Пока только схема") || strings.Contains(got, "Нет объявленного маппинга") {
 		t.Errorf("mapped table coverage: %q", got)
 	}
-	if got := coverage(runtime); !strings.Contains(got, "No declared type mapping") || strings.Contains(got, "Schema-only evidence") {
+	if got := coverage(runtime); !strings.Contains(got, "Нет объявленного маппинга") || strings.Contains(got, "Пока только схема") {
 		t.Errorf("runtime table coverage: %q", got)
 	}
 	var accesses []string
 	for _, section := range runtime.Sections {
-		if section.Name == "Verified operations" {
+		if section.Name == "Подтверждённые операции" {
 			for _, r := range section.Rows {
 				accesses = append(accesses, r.Value)
 			}
@@ -243,8 +308,8 @@ func TestTableCoverageIndependentOfMapping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range result.Systems[0].Cards {
-		if c.Ref == "db/shipping.shipments" && strings.Contains(coverage(c), "Schema-only evidence") {
+	for _, c := range result.Systems[0].Modals {
+		if c.Ref == "db/shipping.shipments" && strings.Contains(coverage(c), "Пока только схема") {
 			t.Error("column access incorrectly classified as schema-only")
 		}
 	}
@@ -317,11 +382,11 @@ systems:
 		t.Fatal(err)
 	}
 	sys := result.Systems[0]
-	if sys.Title != "System title" || sys.Modules[1].Title != "Module title" {
+	if sys.Title != "System title" || sys.Modules[1].ID != "inventory" {
 		t.Fatalf("system/module titles missing: %+v", sys.Modules)
 	}
 	var part, store, table, operation card
-	for _, c := range sys.Cards {
+	for _, c := range sys.Modals {
 		switch c.Ref {
 		case "inventory/Part":
 			part = c
@@ -334,7 +399,7 @@ systems:
 		}
 	}
 	if part.Title != "Type title" || store.Title != "Store title" || table.Title != "Table title" || operation.Title != "Operation title" {
-		t.Fatal("card title missing")
+		t.Fatal("modal title missing")
 	}
 	find := func(c card, text string) bool {
 		for _, r := range c.Rows {
@@ -362,7 +427,7 @@ systems:
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range result.Systems[0].Cards {
+	for _, c := range result.Systems[0].Modals {
 		if c.Ref == "inventory/Part" && !find(c, "Referenced title") {
 			t.Error("referenced type title not inherited")
 		}
@@ -377,7 +442,7 @@ systems:
 		t.Error("missing semantic title")
 	}
 	var foundLookup bool
-	for _, c := range sys.Cards {
+	for _, c := range sys.Modals {
 		if find(c, "Lookup title") {
 			foundLookup = true
 		}
