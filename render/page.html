@@ -34,6 +34,8 @@
     .row .detail { grid-column: 2; }
     .nested { margin: .5rem 0; }
     .nested summary { cursor: pointer; font-weight: 600; }
+    .dep-neighbor { margin: .4rem 0 .8rem; }
+    .dep-neighbor h4 { margin: .3rem 0; }
     a { color: #205d81; }
     [hidden] { display: none !important; }
     .backdrop { position: fixed; inset: 0; background: rgba(15, 25, 32, .45); overflow: auto; padding: 5vh 1rem; z-index: 10; }
@@ -66,7 +68,7 @@
     </div>
   </nav>
   <div role="tabpanel" id="panel-{{$sid}}-overview" data-panel="overview" aria-label="Связи модулей">
-    <p class="hint">Каждый узел — модуль: нажмите узел, чтобы открыть вкладку модуля, или ребро, чтобы увидеть полный список связей пары модулей.</p>
+    <p class="hint">Каждый узел — модуль со счётчиками исходящих и входящих связей: нажмите узел, чтобы увидеть все зависимости модуля. Стрелки показывают, какой модуль от какого зависит.</p>
     {{if .Overview.SVG}}
     <div class="graph-controls">
       <button type="button" data-fit aria-pressed="false">Подогнать по ширине</button>
@@ -110,13 +112,23 @@
   </div>
 </div>
 {{range .Systems}}
-{{range .Pairs}}
-<template data-pair="{{.ID}}">
+{{range .ModuleDeps}}
+<template data-module-deps="{{.ID}}">
   <div class="m-head">
-    <h2 id="modal-name">Связи {{.From}} → {{.To}}</h2>
-    <p class="m-sub kind">модули {{.From}} и {{.To}} · всего связей: {{len .Rows}}</p>
+    <h2 id="modal-name">Зависимости модуля {{.Module}}</h2>
+    <p class="m-sub kind">исх: {{.Out}} · вх: {{.In}} · модулей-соседей: {{.Neighbors}} · <a href="#tab-{{.Module}}">открыть вкладку модуля</a></p>
   </div>
-  {{template "rows" .Rows}}
+  {{range .Groups}}
+  <details class="nested" open>
+    <summary>{{.Name}} ({{len .Neighbors}})</summary>
+    {{range .Neighbors}}
+    <div class="dep-neighbor">
+      <h4><a class="ref" href="#tab-{{.Module}}">{{.Module}}</a> <span class="detail">{{.Summary}}</span></h4>
+      {{template "rows" .Rows}}
+    </div>
+    {{end}}
+  </details>
+  {{end}}
 </template>
 {{end}}
 {{range .Modals}}
@@ -158,13 +170,13 @@
   const modalBody = backdrop.querySelector('[data-modal-body]');
   const closeBtn = backdrop.querySelector('[data-close]');
 
-  // Every object and module-pair list lives in a template keyed by its deep-link id.
+  // Every object and module dependency list lives in a template keyed by its deep-link id.
   const templates = new Map();
   for (const tpl of document.querySelectorAll('template[data-modal]')) {
     templates.set(tpl.dataset.modal, { tpl, type: 'modal', module: tpl.dataset.module || '', ref: tpl.dataset.ref });
   }
-  for (const tpl of document.querySelectorAll('template[data-pair]')) {
-    templates.set(tpl.dataset.pair, { tpl, type: 'pair' });
+  for (const tpl of document.querySelectorAll('template[data-module-deps]')) {
+    templates.set(tpl.dataset.moduleDeps, { tpl, type: 'deps' });
   }
 
   // Ref texts (full and store-stripped) resolve to modal templates for auto-linking.
@@ -274,6 +286,10 @@
   closeBtn.addEventListener('click', () => {
     closeModal();
     history.replaceState(null, '', hashForTab(selected.tabs.find(tab => tab.getAttribute('aria-selected') === 'true')));
+  });
+  // Clicking the empty backdrop closes the modal like the close button.
+  backdrop.addEventListener('click', event => {
+    if (event.target === backdrop) closeBtn.click();
   });
 
   document.addEventListener('keydown', event => {

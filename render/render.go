@@ -37,11 +37,6 @@ type graph struct {
 	Module, View string
 	SVG          template.HTML
 }
-type pairList struct {
-	ID       string
-	From, To string
-	Rows     []row
-}
 type moduleTab struct {
 	ID, Description, Anchor string
 	Domain, Schema          graph
@@ -49,7 +44,7 @@ type moduleTab struct {
 type system struct {
 	ID, Title, Description string
 	Overview               graph
-	Pairs                  []pairList
+	ModuleDeps             []moduleDeps
 	Modules                []moduleTab
 	Modals                 []card
 }
@@ -176,11 +171,11 @@ func build(input *model.Input) (page, error) {
 		if v.Title == "" {
 			v.Title = sid
 		}
-		overview, pairs, err := moduleGraph(sid, s, a)
+		overview, deps, err := moduleGraph(sid, s, a)
 		if err != nil {
 			return p, err
 		}
-		v.Overview, v.Pairs = overview, pairs
+		v.Overview, v.ModuleDeps = overview, deps
 		for _, name := range keys(s.Modules) {
 			mt := moduleTab{ID: name, Anchor: "tab-" + name, Description: a.Modules[name].Description}
 			if mt.Domain, err = diagram(sid, name, domainView, s); err != nil {

@@ -18,9 +18,6 @@ const (
 	databaseView = "database"
 )
 
-// shownPairs limits how many concrete links an overview edge spells out.
-const shownPairs = 3
-
 func diagram(sid, module, view string, s *model.System) (graph, error) {
 	out := graph{Module: module, View: view}
 	dot, hasNodes := diagramDOT(sid, module, view, s)
@@ -89,21 +86,59 @@ func linkCategory(e model.Edge) string {
 	}
 }
 
-// moduleGraph renders every module as one node and groups all cross-module
-// links between each pair of modules onto a single clickable edge.
-func moduleGraph(sid string, s *model.System, a model.SystemAnnotations) (graph, []pairList, error) {
+// moduleDeps is the dependency card of one module: its outgoing and incoming
+// cross-module links grouped by neighbour module.
+type moduleDeps struct {
+	ID, Module string
+	Out, In    int
+	Neighbors  int
+	Groups     []depGroup
+}
+
+// depGroup collects the neighbours of one direction with their link rows.
+type depGroup struct {
+	Name      string
+	Neighbors []depNeighbor
+}
+
+// depNeighbor lists every link from or to one neighbouring module.
+type depNeighbor struct {
+	Module  string
+	Summary string
+	Rows    []row
+}
+
+// moduleCounts counts the outgoing and incoming cross-module links per module.
+func moduleCounts(links []moduleLink) map[string][2]int {
+	counts := map[string][2]int{}
+	for _, l := range links {
+		out := counts[l.from]
+		out[0]++
+		counts[l.from] = out
+		in := counts[l.to]
+		in[1]++
+		counts[l.to] = in
+	}
+	return counts
+}
+
+// moduleGraph renders every module as one node with its link counts; edges are
+// plain arrows showing which module depends on which. Details live in the
+// per-module dependency modal.
+func moduleGraph(sid string, s *model.System, a model.SystemAnnotations) (graph, []moduleDeps, error) {
 	out := graph{View: "modules"}
-	dot, pairs := moduleGraphDOT(sid, s, a)
+	links := crossModuleLinks(s, a)
+	counts := moduleCounts(links)
+	dot := moduleGraphDOT(sid, s, links, counts)
 	svg, err := runDot(sid, "modules", "modules", dot)
 	if err != nil {
 		return out, nil, err
 	}
 	out.SVG = svg
-	return out, pairs, nil
+	return out, moduleDepsList(sid, keys(s.Modules), links), nil
 }
 
-func moduleGraphDOT(sid string, s *model.System, a model.SystemAnnotations) (string, []pairList) {
-	links := crossModuleLinks(s, a)
+func moduleGraphDOT(sid string, s *model.System, links []moduleLink, counts map[string][2]int) string {
 	groups := map[[2]string][]moduleLink{}
 	for _, l := range links {
 		key := [2]string{l.from, l.to}
@@ -111,80 +146,126 @@ func moduleGraphDOT(sid string, s *model.System, a model.SystemAnnotations) (str
 	}
 	var b strings.Builder
 	graphID := id(sid, "modules")
-	fmt.Fprintf(&b, "digraph G { graph [id=%q, rankdir=LR, bgcolor=transparent, nodesep=0.5, ranksep=1.4];\n", graphID)
+	fmt.Fprintf(&b, "digraph G { graph [id=%q, rankdir=LR, bgcolor=transparent, nodesep=0.5, ranksep=1.2];\n", graphID)
 	b.WriteString("node [shape=box, style=filled, fillcolor=\"#f0f7fa\", color=\"#7895a5\", fontcolor=\"#203c4d\", fontname=\"Helvetica\", fontsize=11, margin=\"0.22,0.16\"];\n")
-	b.WriteString("edge [fontname=\"Helvetica\", fontsize=9, labeldistance=1.6, color=\"#476a81\", fontcolor=\"#203c4d\", arrowsize=0.7];\n")
+	b.WriteString("edge [color=\"#476a81\", arrowsize=0.7];\n")
 	for _, module := range keys(s.Modules) {
-		label := module + fmt.Sprintf("\nтипов: %d · таблиц: %d", len(s.Modules[module].Types), ownedTables(s, module))
+		label := module + fmt.Sprintf("\nисх: %d · вх: %d", counts[module][0], counts[module][1])
 		fmt.Fprintf(&b, "%s [id=%q, label=%s, URL=%q, tooltip=%s];\n",
-			dotText(module), id(graphID, "module", module), dotText(label), "#tab-"+module, dotText("Открыть вкладка модуля "+module))
+			dotText(module), id(graphID, "module", module), dotText(label), "#"+id(sid, "module-deps", module),
+			dotText("Открыть зависимости модуля "+module))
 	}
-	var pairIDs []pairList
 	for _, from := range keys(s.Modules) {
 		for _, to := range keys(s.Modules) {
 			if from == to {
 				continue
 			}
-			key := [2]string{from, to}
-			items := groups[key]
+			items := groups[[2]string{from, to}]
 			if len(items) == 0 {
 				continue
 			}
-			sort.SliceStable(items, func(i, j int) bool {
-				if ci, cj := categoryIndex(items[i].category), categoryIndex(items[j].category); ci != cj {
-					return ci < cj
-				}
-				return items[i].kind+items[i].text < items[j].kind+items[j].text
-			})
-			pairID := id(sid, "pair", from, to)
-			pairIDs = append(pairIDs, pairList{ID: pairID, From: from, To: to, Rows: pairRows(items)})
-			var label strings.Builder
-			counts := map[string]int{}
-			for _, l := range items {
-				counts[l.category]++
-			}
-			var summary []string
-			for _, category := range categoryOrder {
-				if counts[category] > 0 {
-					summary = append(summary, fmt.Sprintf("%s: %d", categoryLabel[category], counts[category]))
-				}
-			}
-			label.WriteString(strings.Join(summary, " · "))
-			shown := min(shownPairs, len(items))
-			for _, l := range items[:shown] {
-				label.WriteString("\n" + l.text)
-			}
-			if rest := len(items) - shown; rest > 0 {
-				label.WriteString(fmt.Sprintf("\n+%d других", rest))
-			}
-			style := categoryStyle[items[0].category]
-			color, kind := style[0], style[1]
-			if len(counts) > 1 {
-				color, kind = "#476a81", "solid"
-			}
-			if len(counts) == 1 && items[0].category == "physical_fk" {
-				kind += ",penwidth=2"
-			}
-			writeEdge(&b, from, to, pairID, label.String(), color, kind)
+			color, attributes := edgeStyle(items)
+			fmt.Fprintf(&b, "%s -> %s [id=%q, color=%q, style=%s];\n",
+				dotText(from), dotText(to), id(sid, "module-edge", from, to), color, attributes)
 		}
 	}
 	b.WriteString("}\n")
-	sort.SliceStable(pairIDs, func(i, j int) bool { return pairIDs[i].From+pairIDs[i].To < pairIDs[j].From+pairIDs[j].To })
-	return b.String(), pairIDs
+	return b.String()
 }
 
-func writeEdge(b *strings.Builder, from, to, pairID, label, color, attributes string) {
-	fmt.Fprintf(b, "%s -> %s [id=%q, label=%s, URL=%q, tooltip=%s, color=%q, style=%s];\n",
-		dotText(from), dotText(to), id("edge", pairID), dotText(label), "#"+pairID,
-		dotText("Полный список связей "+from+" → "+to), color, attributes)
-}
-
-func pairRows(items []moduleLink) []row {
-	var rows []row
+// edgeStyle picks the arrow colour and style from the dominant link category.
+func edgeStyle(items []moduleLink) (string, string) {
+	counts := map[string]int{}
 	for _, l := range items {
-		rows = append(rows, row{l.kind, l.text, l.detail})
+		counts[l.category]++
 	}
-	return rows
+	style := categoryStyle[dominantCategory(items)]
+	color, kind := style[0], style[1]
+	if len(counts) > 1 {
+		color, kind = "#476a81", "solid"
+	}
+	if len(counts) == 1 && dominantCategory(items) == "physical_fk" {
+		kind += ",penwidth=2"
+	}
+	return color, kind
+}
+
+func dominantCategory(items []moduleLink) string {
+	sort.SliceStable(items, func(i, j int) bool {
+		if ci, cj := categoryIndex(items[i].category), categoryIndex(items[j].category); ci != cj {
+			return ci < cj
+		}
+		return items[i].kind+items[i].text < items[j].kind+items[j].text
+	})
+	return items[0].category
+}
+
+// moduleDepsList groups the cross-module links of every module by neighbour.
+func moduleDepsList(sid string, modules []string, links []moduleLink) []moduleDeps {
+	var out []moduleDeps
+	for _, module := range modules {
+		d := moduleDeps{ID: id(sid, "module-deps", module), Module: module}
+		neighborSet := map[string]bool{}
+		for _, group := range []struct {
+			name string
+			dir  func(l moduleLink) (string, bool)
+		}{
+			{"Исходящие зависимости", func(l moduleLink) (string, bool) { return l.to, l.from == module }},
+			{"Входящие зависимости", func(l moduleLink) (string, bool) { return l.from, l.to == module }},
+		} {
+			var g depGroup
+			byNeighbor := map[string][]moduleLink{}
+			for _, l := range links {
+				neighbor, ok := group.dir(l)
+				if !ok {
+					continue
+				}
+				byNeighbor[neighbor] = append(byNeighbor[neighbor], l)
+				neighborSet[neighbor] = true
+				if group.name == "Исходящие зависимости" {
+					d.Out++
+				} else {
+					d.In++
+				}
+			}
+			for _, neighbor := range keys(byNeighbor) {
+				items := byNeighbor[neighbor]
+				sort.SliceStable(items, func(i, j int) bool {
+					if ci, cj := categoryIndex(items[i].category), categoryIndex(items[j].category); ci != cj {
+						return ci < cj
+					}
+					return items[i].kind+items[i].text < items[j].kind+items[j].text
+				})
+				var rows []row
+				for _, l := range items {
+					rows = append(rows, row{l.kind, l.text, l.detail})
+				}
+				g.Neighbors = append(g.Neighbors, depNeighbor{Module: neighbor, Summary: categorySummary(items), Rows: rows})
+			}
+			if len(g.Neighbors) > 0 {
+				g.Name = group.name
+				d.Groups = append(d.Groups, g)
+			}
+		}
+		d.Neighbors = len(neighborSet)
+		out = append(out, d)
+	}
+	return out
+}
+
+// categorySummary renders per-category link counts for one neighbour.
+func categorySummary(items []moduleLink) string {
+	counts := map[string]int{}
+	for _, l := range items {
+		counts[l.category]++
+	}
+	var summary []string
+	for _, category := range categoryOrder {
+		if counts[category] > 0 {
+			summary = append(summary, fmt.Sprintf("%s: %d", categoryLabel[category], counts[category]))
+		}
+	}
+	return strings.Join(summary, " · ")
 }
 
 func crossModuleLinks(s *model.System, a model.SystemAnnotations) []moduleLink {
@@ -267,16 +348,6 @@ func shortRef(ref string) string {
 
 func categoryIndex(category string) int {
 	return slices.Index(categoryOrder, category)
-}
-
-func ownedTables(s *model.System, module string) int {
-	n := 0
-	for _, table := range s.Tables {
-		if table.Owner == module {
-			n++
-		}
-	}
-	return n
 }
 
 func diagramDOT(sid, module, view string, s *model.System) (string, bool) {

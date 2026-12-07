@@ -1,6 +1,7 @@
 package render
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -155,10 +156,14 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 		}
 	}
 	// Inspector lists, search and their controls are gone from the page.
-	for _, gone := range []string{"Inspectors", "type=\"search\"", "data-expand", "data-collapse", "<details class=\"card\""} {
+	for _, gone := range []string{"Inspectors", "type=\"search\"", "data-expand", "data-collapse", "<details class=\"card\"", "data-pair=", "+N других"} {
 		if strings.Contains(html, gone) {
 			t.Errorf("page still contains %q", gone)
 		}
+	}
+	// Module nodes open dependency modals instead of switching tabs.
+	if !strings.Contains(html, "data-module-deps=\"") || !strings.Contains(html, "Зависимости модуля") {
+		t.Error("module dependency modals missing")
 	}
 	// Both diagrams live in every module tab.
 	if got := strings.Count(html, "<h3>Доменная модель</h3>"); got < 2 {
@@ -208,37 +213,90 @@ func TestModuleOverviewGraph(t *testing.T) {
 	}
 	s := input.Systems["workshop"]
 	a := input.Annotations.Systems["workshop"]
-	dot, pairs := moduleGraphDOT("workshop", s, a)
-	// Every module is a node, even one without cross-module links.
+	links := crossModuleLinks(s, a)
+	counts := moduleCounts(links)
+	dot := moduleGraphDOT("workshop", s, links, counts)
+	// Every module is a compact node with its link counts, even one without
+	// cross-module links; the node deep link opens its dependency modal.
 	for _, module := range keys(s.Modules) {
 		if !strings.Contains(dot, dotText(module)+" [") {
 			t.Errorf("module %q missing as overview node", module)
 		}
-	}
-	// The dispatch → inventory group merges the domain relation, the semantic
-	// reference, the FK and the confirmed application access.
-	var found pairList
-	for _, p := range pairs {
-		if p.From == "dispatch" && p.To == "inventory" {
-			found = p
+		if !strings.Contains(dot, dotText(fmt.Sprintf("%s\nисх: %d · вх: %d", module, counts[module][0], counts[module][1]))) {
+			t.Errorf("module %q node missing its link counts:\n%s", module, dot)
+		}
+		if !strings.Contains(dot, "#"+id("workshop", "module-deps", module)) {
+			t.Errorf("module %q node does not link its dependency modal", module)
 		}
 	}
-	if found.ID == "" {
-		t.Fatalf("missing dispatch → inventory pair: %+v", pairs)
-	}
-	var rows []string
-	for _, r := range found.Rows {
-		rows = append(rows, r.Name+" "+r.Value+" "+r.Detail)
-	}
-	joined := strings.Join(rows, "\n")
-	for _, want := range []string{"belongs_to", "semantic_reference", "physical_fk", "application_access", "part_id → id", "dispatch/Shipment.partId → inventory/Part"} {
-		if !strings.Contains(joined, want) {
-			t.Errorf("pair rows missing %q:\n%s", want, joined)
+	// Edges stay plain arrows: no labels and no click targets.
+	for _, line := range strings.Split(dot, "\n") {
+		if strings.Contains(line, "->") && strings.Contains(line, "label=") {
+			t.Errorf("overview edge still carries a label: %s", line)
+		}
+		if strings.Contains(line, "->") && strings.Contains(line, "URL=") {
+			t.Errorf("overview edge is still clickable: %s", line)
 		}
 	}
 	// The arrow points from the referencing module to the owner module.
 	if !strings.Contains(dot, dotText("dispatch")+" -> "+dotText("inventory")) {
 		t.Errorf("overview edge direction wrong:\n%s", dot)
+	}
+	// The dependency modal of dispatch groups the dispatch → inventory links.
+	deps := moduleDepsList("workshop", keys(s.Modules), links)
+	var dispatch, inventory moduleDeps
+	for _, d := range deps {
+		switch d.Module {
+		case "dispatch":
+			dispatch = d
+		case "inventory":
+			inventory = d
+		}
+	}
+	if dispatch.ID == "" || inventory.ID == "" {
+		t.Fatalf("missing module deps: %+v", deps)
+	}
+	if dispatch.Out != counts["dispatch"][0] || dispatch.In != counts["dispatch"][1] {
+		t.Errorf("dispatch counters wrong: %+v", dispatch)
+	}
+	if inventory.In != counts["inventory"][1] || inventory.Out != counts["inventory"][0] {
+		t.Errorf("inventory counters wrong: %+v", inventory)
+	}
+	var outRows, inRows []string
+	for _, g := range dispatch.Groups {
+		if g.Name != "Исходящие зависимости" {
+			t.Errorf("unexpected dispatch group %q", g.Name)
+		}
+		for _, n := range g.Neighbors {
+			if n.Module != "inventory" {
+				continue
+			}
+			for _, r := range n.Rows {
+				outRows = append(outRows, r.Name+" "+r.Value+" "+r.Detail)
+			}
+		}
+	}
+	for _, g := range inventory.Groups {
+		if g.Name != "Входящие зависимости" {
+			t.Errorf("unexpected inventory group %q", g.Name)
+		}
+		for _, n := range g.Neighbors {
+			if n.Module != "dispatch" {
+				continue
+			}
+			for _, r := range n.Rows {
+				inRows = append(inRows, r.Name+" "+r.Value+" "+r.Detail)
+			}
+		}
+	}
+	joined := strings.Join(outRows, "\n")
+	for _, want := range []string{"belongs_to", "semantic_reference", "physical_fk", "application_access", "part_id → id", "dispatch/Shipment.partId → inventory/Part"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("dispatch outgoing rows missing %q:\n%s", want, joined)
+		}
+	}
+	if strings.Join(inRows, "\n") != joined {
+		t.Errorf("inventory incoming rows differ from dispatch outgoing:\n%s\nvs\n%s", inRows, outRows)
 	}
 }
 
