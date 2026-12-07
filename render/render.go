@@ -144,6 +144,14 @@ func Generate(mp, ap, out string) error {
 	if err = f.Close(); err != nil {
 		return fmt.Errorf("close output: %w", err)
 	}
+	// CreateTemp is owner-only; restore the existing target mode or a conventional readable mode.
+	mode := os.FileMode(0o644)
+	if info, err := os.Stat(out); err == nil {
+		mode = info.Mode().Perm()
+	}
+	if err = os.Chmod(name, mode); err != nil {
+		return fmt.Errorf("set output mode: %w", err)
+	}
 	if err = os.Rename(name, out); err != nil {
 		return fmt.Errorf("replace output: %w", err)
 	}

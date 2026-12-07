@@ -64,6 +64,40 @@ func TestGenerateAndPreserveOutput(t *testing.T) {
 	}
 }
 
+func TestGenerateOutputPermissions(t *testing.T) {
+	dir := t.TempDir()
+	dot := filepath.Join(dir, "dot")
+	if err := os.WriteFile(dot, []byte("#!/bin/sh\nprintf '<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>'\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	mp, ap := "../model/testdata/model.yaml", "../model/testdata/annotations.yaml"
+	out := filepath.Join(dir, "review.html")
+	if err := Generate(mp, ap, out); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o644 {
+		t.Errorf("generated mode = %o, want 644", perm)
+	}
+	if err := os.Chmod(out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Generate(mp, ap, out); err != nil {
+		t.Fatal(err)
+	}
+	info, err = os.Stat(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Errorf("regenerated mode = %o, want the preserved 600", perm)
+	}
+}
+
 func TestEscaping(t *testing.T) {
 	dir := t.TempDir()
 	dot := filepath.Join(dir, "dot")
