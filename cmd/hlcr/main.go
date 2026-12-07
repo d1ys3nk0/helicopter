@@ -15,23 +15,59 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
+const usage = `Usage: hlcr <command>
+  validate --mp MODEL --ap ANNOTATIONS
+  validate-model --mp MODEL --schema SCHEMA
+  validate-annotations --mp MODEL --ap ANNOTATIONS
+  generate --mp MODEL --ap ANNOTATIONS -o HTML`
+
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "Usage: hlcr validate --mp MODEL --ap ANNOTATIONS | hlcr generate --mp MODEL --ap ANNOTATIONS -o HTML")
+		fmt.Fprintln(stderr, usage)
 		return 2
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
-		fmt.Fprintln(stdout, "Usage: hlcr validate --mp MODEL --ap ANNOTATIONS | hlcr generate --mp MODEL --ap ANNOTATIONS -o HTML")
+		fmt.Fprintln(stdout, usage)
 		return 0
 	case "validate":
 		return validate(args[1:], stdout, stderr)
+	case "validate-model":
+		return verify(args[1:], stdout, stderr, args[0], "schema", "JSON Schema file",
+			"Model is valid against the supplied schema.", model.VerifyModel)
+	case "validate-annotations":
+		return verify(args[1:], stdout, stderr, args[0], "ap", "annotations YAML file",
+			"Annotations are valid and all required descriptions are present.", model.VerifyAnnotations)
 	case "generate":
 		return generate(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "hlcr: unknown command %q\n", args[0])
 		return 2
 	}
+}
+
+func verify(args []string, stdout, stderr io.Writer, command, argument, description, success string,
+	check func(string, string) error) int {
+	flags := flag.NewFlagSet("hlcr "+command, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	mp := flags.String("mp", "", "model facts YAML file")
+	path := flags.String(argument, "", description)
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if *mp == "" || *path == "" || flags.NArg() != 0 {
+		flags.Usage()
+		return 2
+	}
+	if err := check(*mp, *path); err != nil {
+		fmt.Fprintf(stderr, "hlcr: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, success)
+	return 0
 }
 
 func validate(args []string, stdout, stderr io.Writer) int {

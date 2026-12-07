@@ -45,6 +45,46 @@ func compileSchema(name string, data []byte) (*jsonschema.Schema, error) {
 
 // Load validates both files before returning their normalized facts and prose.
 func Load(modelPath, annotationsPath string) (*Input, error) {
+	input, err := loadPair(modelPath, annotationsPath)
+	if err != nil {
+		return nil, err
+	}
+	for _, system := range input.Systems {
+		system.normalize()
+	}
+	return input, nil
+}
+
+// VerifyModel checks the facts against the caller's JSON Schema.
+func VerifyModel(modelPath, schemaPath string) error {
+	data, err := os.ReadFile(schemaPath)
+	if err != nil {
+		return err
+	}
+	schema, err := compileSchema("supplied-model.json", data)
+	if err != nil {
+		return fmt.Errorf("%s: %w", schemaPath, err)
+	}
+	if err := loadDocument(modelPath, schema, nil); err != nil {
+		return fmt.Errorf("against schema %s: %w", schemaPath, err)
+	}
+	return nil
+}
+
+// VerifyAnnotations checks both documents and requires descriptions for types,
+// fields, tables, and columns.
+func VerifyAnnotations(modelPath, annotationsPath string) error {
+	input, err := loadPair(modelPath, annotationsPath)
+	if err != nil {
+		return err
+	}
+	if err := input.validateDescriptions(); err != nil {
+		return fmt.Errorf("%s: %w", annotationsPath, err)
+	}
+	return nil
+}
+
+func loadPair(modelPath, annotationsPath string) (*Input, error) {
 	var input Input
 	facts, err := factValidator()
 	if err != nil {
@@ -66,9 +106,6 @@ func Load(modelPath, annotationsPath string) (*Input, error) {
 	}
 	if err := input.validateAnnotations(); err != nil {
 		return nil, fmt.Errorf("%s: %w", annotationsPath, err)
-	}
-	for _, system := range input.Systems {
-		system.normalize()
 	}
 	return &input, nil
 }
@@ -106,6 +143,9 @@ func decodeDocument(file io.Reader, schema *jsonschema.Schema, dest any) error {
 	}
 	if err := schema.Validate(instance); err != nil {
 		return err
+	}
+	if dest == nil {
+		return nil
 	}
 	data, err := json.Marshal(instance)
 	if err != nil {
