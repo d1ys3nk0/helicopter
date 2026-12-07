@@ -1,0 +1,31 @@
+---
+
+schema_version: 1
+
+systems:
+  workshop:
+    title: Workshop
+    modules:
+      inventory:
+        types:
+          Part:
+            description: A part kept in inventory.
+            fields:
+              id:
+                description: The part identifier.
+    stores:
+      db:
+        tables:
+          shipping.shipments:
+            columns:
+              part_id:
+                description: The selected part.
+            foreign_keys:
+              shipment_part_fk:
+                note: A shipment can be recorded before selecting a part.
+    relations:
+      shipment_part_lookup:
+        note: Dispatch reads the selected part at the time of shipment.
+    operations:
+      dispatch_shipment:
+        note: Record a shipment after resolving the selected part.

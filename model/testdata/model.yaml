@@ -1,0 +1,106 @@
+---
+
+schema_version: 1
+
+systems:
+  workshop:
+    sources:
+      service:
+        revision: 42c74b1
+    modules:
+      inventory:
+        types:
+          Part:
+            kind: entity
+            evidence: {source: service, path: app/Part.java, line: 4}
+            aggregate_root: {source: service, path: app/Part.java, line: 3}
+            fields:
+              id: {type: UUID}
+          PartId:
+            kind: typed_id
+            evidence: {source: service, path: app/PartId.java, line: 4}
+          Shelf:
+            kind: entity
+            evidence: {source: service, path: app/Shelf.java, line: 4}
+            fields:
+              label: {type: String}
+      dispatch:
+        types:
+          Shipment:
+            kind: entity
+            evidence: {source: service, path: app/Shipment.java, line: 8}
+            fields:
+              partId: {type: UUID}
+          ShipmentPartLink:
+            kind: link_record
+            evidence: {source: service, path: app/ShipmentPartLink.java, line: 3}
+          ShipmentReceipt:
+            kind: dto
+            evidence: {source: service, path: app/ShipmentReceipt.java, line: 3}
+    stores:
+      files:
+        kind: object_storage
+      db:
+        kind: postgresql
+        domains:
+          warehouse.part_code:
+            base_type: text
+            evidence: {source: service, path: migrations/V001.sql, line: 1}
+            checks:
+              part_code_not_empty:
+                expression: VALUE <> ''
+                evidence: {source: service, path: migrations/V001.sql, line: 2}
+        tables:
+          warehouse.parts:
+            owner: inventory
+            evidence: {source: service, path: migrations/V001.sql, line: 1}
+            columns:
+              id: {type: uuid, nullable: false}
+              code: {type: warehouse.part_code, domain: warehouse.part_code, nullable: false}
+            primary_key: {columns: [id]}
+          shipping.shipments:
+            owner: dispatch
+            evidence: {source: service, path: migrations/V002.sql, line: 1}
+            columns:
+              id: {type: uuid, nullable: false}
+              part_id: {type: uuid, nullable: true}
+            primary_key: {columns: [id]}
+            foreign_keys:
+              shipment_part_fk:
+                columns: [part_id]
+                target_table: db/warehouse.parts
+                target_columns: [id]
+                evidence: {source: service, path: migrations/V002.sql, line: 4}
+    mappings:
+      part:
+        type: inventory/Part
+        table: db/warehouse.parts
+        fields: {id: id}
+        evidence: {source: service, path: app/PartRepository.java, line: 12}
+    relations:
+      shipment_part:
+        kind: semantic_reference
+        from: {type: dispatch/Shipment, field: partId}
+        to: {type: inventory/Part, field: id}
+        evidence: {source: service, path: app/Shipment.java, line: 9}
+      shipment_part_lookup:
+        kind: application_lookup
+        from: {type: dispatch/Shipment}
+        to: {table: db/warehouse.parts, column: id}
+        operation: dispatch_shipment
+        evidence: {source: service, path: app/Dispatch.java, line: 20}
+    operations:
+      dispatch_shipment:
+        module: dispatch
+        returns: dispatch/ShipmentReceipt
+        evidence: {source: service, path: app/Dispatch.java, line: 15, end_line: 24, symbol: dispatch}
+        accesses:
+          - mode: read
+            target: {table: db/warehouse.parts, column: id}
+            evidence: {source: service, path: app/Dispatch.java, line: 20}
+          - mode: write
+            target: {table: db/shipping.shipments}
+            evidence: {source: service, path: app/Dispatch.java, line: 23}
+          - mode: write
+            target: {store: files}
+            evidence: {source: service, path: app/Dispatch.java, line: 24}

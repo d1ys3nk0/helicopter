@@ -1,0 +1,755 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Helicopter model v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "systems"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "systems": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/system"
+      },
+      "minProperties": 1
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_$-]+$"
+    },
+    "type_name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_$-]+(\\.[A-Za-z0-9_$-]+)*$"
+    },
+    "table_name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_$-]+\\.[A-Za-z0-9_$-]+$"
+    },
+    "type_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_$-]+/[A-Za-z0-9_$-]+(\\.[A-Za-z0-9_$-]+)*$"
+    },
+    "table_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_$-]+/[A-Za-z0-9_$-]+\\.[A-Za-z0-9_$-]+$"
+    },
+    "field_path": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_$-]+(\\.[A-Za-z0-9_$-]+)*$"
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "path"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/id"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision"
+      ],
+      "properties": {
+        "revision": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "columns": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type_ref": {
+          "$ref": "#/$defs/type_ref"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      }
+    },
+    "type": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "evidence"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "domain",
+            "entity",
+            "typed_id",
+            "link_record",
+            "value",
+            "enum",
+            "dto",
+            "interface",
+            "other"
+          ]
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "aggregate_root": {
+          "$ref": "#/$defs/evidence"
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    "module": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "types": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/type_name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/type"
+          }
+        }
+      }
+    },
+    "column": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "nullable"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nullable": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generated": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "domain": {
+          "$ref": "#/$defs/table_name"
+        }
+      }
+    },
+    "key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "columns"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/id"
+        },
+        "columns": {
+          "$ref": "#/$defs/columns"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "predicate": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nulls_not_distinct": {
+          "type": "boolean"
+        },
+        "deferrable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "foreign_key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "columns",
+        "target_table",
+        "target_columns",
+        "evidence"
+      ],
+      "properties": {
+        "columns": {
+          "$ref": "#/$defs/columns"
+        },
+        "target_table": {
+          "$ref": "#/$defs/table_ref"
+        },
+        "target_columns": {
+          "$ref": "#/$defs/columns"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "match": {
+          "enum": [
+            "simple",
+            "full"
+          ]
+        },
+        "validated": {
+          "type": "boolean"
+        },
+        "on_delete": {
+          "$ref": "#/$defs/action"
+        },
+        "on_update": {
+          "$ref": "#/$defs/action"
+        },
+        "deferrable": {
+          "type": "boolean"
+        },
+        "initially_deferred": {
+          "type": "boolean"
+        }
+      }
+    },
+    "action": {
+      "enum": [
+        "no_action",
+        "restrict",
+        "cascade",
+        "set_null",
+        "set_default"
+      ]
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expression"
+      ],
+      "properties": {
+        "expression": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      }
+    },
+    "constraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "definition"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "definition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "columns": {
+          "$ref": "#/$defs/columns"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      }
+    },
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "owner",
+        "columns",
+        "evidence"
+      ],
+      "properties": {
+        "owner": {
+          "$ref": "#/$defs/id"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "columns": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/column"
+          },
+          "minProperties": 1
+        },
+        "primary_key": {
+          "$ref": "#/$defs/key"
+        },
+        "unique_keys": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/key"
+          }
+        },
+        "checks": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/check"
+          }
+        },
+        "constraints": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/constraint"
+          }
+        },
+        "foreign_keys": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/foreign_key"
+          }
+        }
+      }
+    },
+    "store": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tables": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/table_name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/table"
+          }
+        },
+        "domains": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/table_name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/sql_domain"
+          }
+        }
+      }
+    },
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "table",
+        "evidence"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/type_ref"
+        },
+        "table": {
+          "$ref": "#/$defs/table_ref"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/field_path"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/type_ref"
+        },
+        "table": {
+          "$ref": "#/$defs/table_ref"
+        },
+        "field": {
+          "$ref": "#/$defs/field_path"
+        },
+        "column": {
+          "$ref": "#/$defs/id"
+        },
+        "store": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "type"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "table"
+                ]
+              },
+              {
+                "required": [
+                  "column"
+                ]
+              },
+              {
+                "required": [
+                  "store"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "table"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "required": [
+                  "field"
+                ]
+              },
+              {
+                "required": [
+                  "store"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "store"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "required": [
+                  "table"
+                ]
+              },
+              {
+                "required": [
+                  "field"
+                ]
+              },
+              {
+                "required": [
+                  "column"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "from",
+        "to",
+        "evidence"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "semantic_reference",
+            "application_lookup"
+          ]
+        },
+        "from": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "to": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "operation": {
+          "$ref": "#/$defs/id"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "application_lookup"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "operation"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "operation"
+          ]
+        }
+      }
+    },
+    "access": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "target",
+        "evidence"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "read",
+            "write"
+          ]
+        },
+        "target": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "module",
+        "evidence",
+        "accesses"
+      ],
+      "properties": {
+        "module": {
+          "$ref": "#/$defs/id"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "accesses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/access"
+          },
+          "minItems": 1
+        },
+        "returns": {
+          "$ref": "#/$defs/type_ref"
+        }
+      }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sources",
+        "modules"
+      ],
+      "properties": {
+        "sources": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/source"
+          },
+          "minProperties": 1
+        },
+        "modules": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/module"
+          },
+          "minProperties": 1
+        },
+        "stores": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/store"
+          }
+        },
+        "mappings": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/mapping"
+          }
+        },
+        "relations": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/relation"
+          }
+        },
+        "operations": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/operation"
+          }
+        }
+      }
+    },
+    "sql_domain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "base_type",
+        "evidence"
+      ],
+      "properties": {
+        "base_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "checks": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/check"
+          }
+        }
+      }
+    }
+  }
+}
