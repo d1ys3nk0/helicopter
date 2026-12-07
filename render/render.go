@@ -275,19 +275,18 @@ func build(input *model.Input) (page, error) {
 					}
 				}
 				if len(maps) == 0 {
-					coverage := "No declared type mapping"
-					accessed := false
-					for _, operation := range s.Operations {
-						for _, access := range operation.Accesses {
-							if access.Target.Table == ref {
-								accessed = true
-							}
+					add(&c, "Coverage", "No declared type mapping", "")
+				}
+				accessed := false
+				for _, operation := range s.Operations {
+					for _, access := range operation.Accesses {
+						if access.Target.Table == ref {
+							accessed = true
 						}
 					}
-					if !accessed {
-						coverage += "; schema-only evidence so far (no verified operation)"
-					}
-					add(&c, "Coverage", coverage, "")
+				}
+				if !accessed {
+					add(&c, "Coverage", "Schema-only evidence so far (no verified operation)", "")
 				}
 				sec(&c, "Storage mappings", maps)
 				addEdges(&c, s, a, model.Endpoint{Table: ref})

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/d1ys3nk0/helicopter/model"
 )
 
 func TestGenerateAndPreserveOutput(t *testing.T) {
@@ -112,12 +114,85 @@ func TestGraphLinksIsolatedTablesAndModuleProse(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(b)
-	for _, want := range []string{"Stock room", "Inventory module description.", "db/warehouse.shelves", `xlink:href="#` + id("workshop", "table", "db/warehouse.shelves") + `"`, "schema-only evidence so far"} {
+	for _, want := range []string{"Stock room", "Inventory module description.", "db/warehouse.shelves", `xlink:href="#` + id("workshop", "table", "db/warehouse.shelves") + `"`, "Schema-only evidence so far"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q", want)
 		}
 	}
 	if strings.Contains(html, "<?xml") || strings.Contains(html, "<!DOCTYPE svg") {
 		t.Error("SVG prolog embedded in HTML")
+	}
+}
+
+func TestTableCoverageIndependentOfMapping(t *testing.T) {
+	dir := t.TempDir()
+	dot := filepath.Join(dir, "dot")
+	if err := os.WriteFile(dot, []byte("#!/bin/sh\nprintf '<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>'\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	input, err := model.Load("../model/testdata/model.yaml", "../model/testdata/annotations.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	system := input.Systems["workshop"]
+	operation := system.Operations["dispatch_shipment"]
+	// Leave the mapped parts table without access evidence, and exercise an
+	// unmapped table with both whole-table and column-level runtime accesses.
+	operation.Accesses = []model.Access{
+		{Mode: "read", Target: model.Endpoint{Table: "db/shipping.shipments"}},
+		{Mode: "write", Target: model.Endpoint{Table: "db/shipping.shipments", Column: "part_id"}},
+	}
+	system.Operations["dispatch_shipment"] = operation
+	result, err := build(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mapped, runtime card
+	for _, c := range result.Systems[0].Cards {
+		switch c.Ref {
+		case "db/warehouse.parts":
+			mapped = c
+		case "db/shipping.shipments":
+			runtime = c
+		}
+	}
+	coverage := func(c card) string {
+		var values []string
+		for _, r := range c.Rows {
+			if r.Name == "Coverage" {
+				values = append(values, r.Value)
+			}
+		}
+		return strings.Join(values, " ")
+	}
+	if got := coverage(mapped); !strings.Contains(got, "Schema-only evidence") || strings.Contains(got, "No declared type mapping") {
+		t.Errorf("mapped table coverage: %q", got)
+	}
+	if got := coverage(runtime); !strings.Contains(got, "No declared type mapping") || strings.Contains(got, "Schema-only evidence") {
+		t.Errorf("runtime table coverage: %q", got)
+	}
+	var accesses []string
+	for _, section := range runtime.Sections {
+		if section.Name == "Verified operations" {
+			for _, r := range section.Rows {
+				accesses = append(accesses, r.Value)
+			}
+		}
+	}
+	if got := strings.Join(accesses, " "); !strings.Contains(got, "read db/shipping.shipments") || !strings.Contains(got, "write db/shipping.shipments.part_id") {
+		t.Errorf("runtime accesses: %q", got)
+	}
+	// Column-only access is sufficient evidence too.
+	operation.Accesses = operation.Accesses[1:]
+	system.Operations["dispatch_shipment"] = operation
+	result, err = build(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range result.Systems[0].Cards {
+		if c.Ref == "db/shipping.shipments" && strings.Contains(coverage(c), "Schema-only evidence") {
+			t.Error("column access incorrectly classified as schema-only")
+		}
 	}
 }
