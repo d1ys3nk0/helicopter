@@ -114,7 +114,7 @@ func TestGraphLinksIsolatedTablesAndModuleProse(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(b)
-	for _, want := range []string{"Stock room", "Inventory module description.", "db/warehouse.shelves", `xlink:href="#` + id("workshop", "table", "db/warehouse.shelves") + `"`, "Schema-only evidence so far"} {
+	for _, want := range []string{"Stock room", "Inventory module description.", "db/warehouse.shelves", `xlink:href="#` + id("workshop", "table", "db/warehouse.shelves") + `"`, "Schema-only evidence so far", `xlink:title="physical_fk · shipment_part_fk"`, `xlink:title="semantic_reference · shipment_part"`, `xlink:title="application_lookup · shipment_part_lookup"`, `stroke-dasharray=`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q", want)
 		}

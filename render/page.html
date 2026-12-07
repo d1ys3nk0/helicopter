@@ -17,6 +17,10 @@
     input { padding: .35rem; min-width: 16rem; border: 1px solid #aebcc6; border-radius: 4px; }
     .graph { overflow: auto; background: white; border: 1px solid #d5dfe5; border-radius: 5px; padding: .5rem; }
     .graph svg { max-width: none; height: auto; }
+    .legend { display: flex; flex-wrap: wrap; gap: 1rem; color: #536b78; font-size: .85rem; }
+    .legend i { display: inline-block; width: 2rem; margin-right: .3rem; vertical-align: middle; border-top: 2px solid currentColor; }
+    .legend .semantic { border-top-style: dashed; }
+    .legend .lookup { border-top-style: dotted; }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: .5rem; }
     .card { background: white; border: 1px solid #d5dfe5; border-radius: 5px; scroll-margin-top: 5rem; }
     .card > summary { padding: .65rem; cursor: pointer; }
@@ -54,7 +58,7 @@
     {{range .Modules}}<div data-module-info="{{.ID}}" hidden><h3>{{.Title}}</h3><p>{{.Description}}</p></div>{{end}}
     <p class="hint">Choose a module to focus the cards and its diagram. Search filters inspectors. Open a card for fields, relationships and evidence; copy its link to return directly.</p>
     <section data-focus-view hidden aria-live="polite"><h3>Focused neighborhood</h3><p data-focus-name></p><ul data-focus-list></ul><button type="button" data-clear-focus>Show full diagram</button></section>
-    {{range .Graphs}}<details class="graph-wrap" data-graph="{{.Key}}"><summary>{{.Name}} relationships</summary><div class="graph">{{.SVG}}</div></details>{{end}}
+    {{range .Graphs}}<details class="graph-wrap" data-graph="{{.Key}}"><summary>{{.Name}} relationships</summary><div class="graph"><p class="legend" aria-label="Relationship legend"><span><i></i>Physical foreign key</span><span><i class="semantic"></i>Semantic reference</span><span><i class="lookup"></i>Application lookup</span></p>{{.SVG}}</div></details>{{end}}
     <h3>Inspectors</h3>
     <div class="cards">
       {{range .Cards}}<details class="card" id="{{.ID}}" data-module="{{.Module}}" data-ref="{{.Ref}}">
@@ -146,6 +150,7 @@
     }
 
     for (const link of root.querySelectorAll('.graph svg a')) {
+      if (!link.getAttribute('xlink:href')) continue;
       link.setAttribute('tabindex', '0');
       link.setAttribute('role', 'link');
       link.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); location.hash = link.getAttribute('xlink:href'); } });
@@ -164,7 +169,7 @@
         const neighbor = parts[0] === ref ? parts[1] : parts[0];
         const item = document.createElement('li');
         const target = cards.find(candidate => candidate.dataset.ref === neighbor);
-        const label = edge.querySelector('text')?.textContent || 'relationship';
+        const label = edge.querySelector('a')?.getAttribute('xlink:title') || 'relationship';
         item.append(document.createTextNode(label + ': ' + (parts[0] === ref ? '→ ' : '← ')));
         if (target) { const link = document.createElement('a'); link.href = '#' + target.id; link.textContent = neighbor; item.append(link); }
         else item.append(document.createTextNode(neighbor));

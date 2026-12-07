@@ -408,7 +408,14 @@ func diagram(sid, mod string, s *model.System) (graph, error) {
 		}
 		nodes[from] = true
 		nodes[to] = true
-		fmt.Fprintf(&b, "%s -> %s [label=%s];\n", strconv.Quote(from), strconv.Quote(to), strconv.Quote(e.Kind+" "+e.Name))
+		style := "solid"
+		switch e.Kind {
+		case "semantic_reference":
+			style = "dashed"
+		case "application_lookup":
+			style = "dotted"
+		}
+		fmt.Fprintf(&b, "%s -> %s [style=%s, tooltip=%s];\n", strconv.Quote(from), strconv.Quote(to), strconv.Quote(style), strconv.Quote(e.Kind+" · "+e.Name))
 	}
 	for _, n := range keys(nodes) {
 		kind := "store"
