@@ -74,7 +74,37 @@ func (s *System) validate(root string) error {
 			return err
 		}
 	}
+	for _, id := range keys(s.DomainRelations) {
+		if err := s.validateDomainRelation(pointer(root+"/domain_relations", id), s.DomainRelations[id]); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+func (s *System) validateDomainRelation(p string, r DomainRelation) error {
+	if err := s.validateEndpoint(p+"/from", r.From.endpoint()); err != nil {
+		return err
+	}
+	if err := s.validateEndpoint(p+"/to", r.To.endpoint()); err != nil {
+		return err
+	}
+	many := func(cardinality string) bool { return strings.HasSuffix(cardinality, "..*") }
+	if r.Kind == "belongs_to" && many(r.To.Cardinality) {
+		return invalid(p+"/to/cardinality", "belongs_to permits at most one target")
+	}
+	if r.Kind == "many_to_many" && (!many(r.From.Cardinality) || !many(r.To.Cardinality)) {
+		return invalid(p, "many_to_many requires a many cardinality at both endpoints")
+	}
+	if r.Via != "" {
+		if err := require(s.Types, p+"/via", r.Via, "type"); err != nil {
+			return err
+		}
+		if r.Via == r.From.Type || r.Via == r.To.Type {
+			return invalid(p+"/via", "intermediate type must differ from both endpoints")
+		}
+	}
+	return s.validateEvidence(p+"/evidence", &r.Evidence)
 }
 
 func (s *System) validateType(p string, t Type) error {

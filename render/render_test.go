@@ -114,13 +114,32 @@ func TestGraphLinksIsolatedTablesAndModuleProse(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(b)
-	for _, want := range []string{"Stock room", "Inventory module description.", "db/warehouse.shelves", `xlink:href="#` + id("workshop", "table", "db/warehouse.shelves") + `"`, "Schema-only evidence so far", `xlink:title="physical_fk · shipment_part_fk"`, `xlink:title="semantic_reference · shipment_part"`, `xlink:title="application_lookup · shipment_part_lookup"`, `stroke-dasharray=`} {
+	for _, want := range []string{"Stock room", "Inventory module description.", "db/warehouse.shelves", `xlink:href="#` + id("workshop", "table", "db/warehouse.shelves") + `"`, "Schema-only evidence so far", "semantic_reference · shipment_part", "application_lookup · shipment_part_lookup", "Confirmed Java read", `stroke-dasharray=`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q", want)
 		}
 	}
 	if strings.Contains(html, "<?xml") || strings.Contains(html, "<!DOCTYPE svg") {
 		t.Error("SVG prolog embedded in HTML")
+	}
+	system, err := model.Load(mp, ap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	domain, _ := diagramDOT("workshop", "inventory", domainView, system.Systems["workshop"])
+	database, _ := diagramDOT("workshop", "inventory", databaseView, system.Systems["workshop"])
+	if !strings.Contains(domain, "inventory/Shelf") || !strings.Contains(domain, "belongs to") ||
+		!strings.Contains(domain, "[dispatch] Shipment") || strings.Contains(domain, "warehouse.parts") {
+		t.Errorf("unexpected domain diagram:\n%s", domain)
+	}
+	if !strings.Contains(database, "db/warehouse.shelves") || !strings.Contains(database, "part_id → id") ||
+		!strings.Contains(database, "part_id [FK]") || strings.Contains(database, "dispatch/Shipment") {
+		t.Errorf("unexpected database diagram:\n%s", database)
+	}
+	for _, target := range []string{id("workshop", "type", "inventory/Part"), id("workshop", "table", "db/warehouse.parts")} {
+		if !strings.Contains(html, `href="#`+target+`" data-mapping`) {
+			t.Errorf("missing mapping link to %s", target)
+		}
 	}
 }
 

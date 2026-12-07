@@ -76,7 +76,14 @@ systems:
         type: inventory/Part
         table: db/warehouse.parts
         fields: {id: id}
+        kind: read
         evidence: {source: service, path: app/PartRepository.java, line: 12}
+    domain_relations:
+      shipment_owner_part:
+        kind: belongs_to
+        from: {type: dispatch/Shipment, field: partId, cardinality: '0..*'}
+        to: {type: inventory/Part, cardinality: '0..1'}
+        evidence: {source: service, path: app/Shipment.java, line: 9}
     relations:
       shipment_part:
         kind: semantic_reference

@@ -457,7 +457,32 @@
           "additionalProperties": {
             "$ref": "#/$defs/id"
           }
+        },
+        "kind": {
+          "enum": ["structural", "read"]
         }
+      }
+    },
+    "domain_endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "cardinality"],
+      "properties": {
+        "type": {"$ref": "#/$defs/type_ref"},
+        "field": {"$ref": "#/$defs/field_path"},
+        "cardinality": {"enum": ["?", "1", "0..1", "0..*", "1..*"]}
+      }
+    },
+    "domain_relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "from", "to", "evidence"],
+      "properties": {
+        "kind": {"enum": ["belongs_to", "association", "many_to_many"]},
+        "from": {"$ref": "#/$defs/domain_endpoint"},
+        "to": {"$ref": "#/$defs/domain_endpoint"},
+        "via": {"$ref": "#/$defs/type_ref"},
+        "evidence": {"$ref": "#/$defs/evidence"}
       }
     },
     "endpoint": {
@@ -713,6 +738,11 @@
           "additionalProperties": {
             "$ref": "#/$defs/relation"
           }
+        },
+        "domain_relations": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/id"},
+          "additionalProperties": {"$ref": "#/$defs/domain_relation"}
         },
         "operations": {
           "type": "object",

@@ -94,6 +94,14 @@ func (s *System) normalize() {
 			From: r.From, To: r.To, Operation: r.Operation, Evidence: r.Evidence,
 		})
 	}
+	for _, name := range keys(s.DomainRelations) {
+		r := s.DomainRelations[name]
+		s.Edges = append(s.Edges, Edge{
+			ID: "domain_relation/" + name, Name: name, Kind: r.Kind,
+			From: r.From.endpoint(), To: r.To.endpoint(), Via: r.Via, Evidence: r.Evidence,
+			SourceCardinality: r.From.Cardinality, TargetCardinality: r.To.Cardinality,
+		})
+	}
 }
 
 func requiredTarget(table Table, fk ForeignKey) bool {

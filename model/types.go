@@ -7,12 +7,13 @@ type Input struct {
 }
 
 type System struct {
-	Sources    map[string]Source    `json:"sources"`
-	Modules    map[string]Module    `json:"modules"`
-	Stores     map[string]Store     `json:"stores"`
-	Mappings   map[string]Mapping   `json:"mappings"`
-	Relations  map[string]Relation  `json:"relations"`
-	Operations map[string]Operation `json:"operations"`
+	Sources         map[string]Source         `json:"sources"`
+	Modules         map[string]Module         `json:"modules"`
+	Stores          map[string]Store          `json:"stores"`
+	Mappings        map[string]Mapping        `json:"mappings"`
+	Relations       map[string]Relation       `json:"relations"`
+	Operations      map[string]Operation      `json:"operations"`
+	DomainRelations map[string]DomainRelation `json:"domain_relations"`
 
 	Types  map[string]Type  `json:"-"`
 	Tables map[string]Table `json:"-"`
@@ -121,6 +122,25 @@ type Mapping struct {
 	Table    string            `json:"table"`
 	Fields   map[string]string `json:"fields"`
 	Evidence Evidence          `json:"evidence"`
+	Kind     string            `json:"kind"`
+}
+
+type DomainEndpoint struct {
+	Type        string `json:"type"`
+	Field       string `json:"field"`
+	Cardinality string `json:"cardinality"`
+}
+
+func (e DomainEndpoint) endpoint() Endpoint {
+	return Endpoint{Type: e.Type, Field: e.Field}
+}
+
+type DomainRelation struct {
+	Kind     string         `json:"kind"`
+	From     DomainEndpoint `json:"from"`
+	To       DomainEndpoint `json:"to"`
+	Via      string         `json:"via"`
+	Evidence Evidence       `json:"evidence"`
 }
 
 type Endpoint struct {
@@ -174,6 +194,7 @@ type Edge struct {
 	TargetColumns     []string
 	SourceCardinality string
 	TargetCardinality string
+	Via               string
 }
 
 type Join struct {

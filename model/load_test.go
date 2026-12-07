@@ -32,6 +32,10 @@ func TestLoad(t *testing.T) {
 	if edges[0].TargetCardinality != "0..1" || edges[0].SourceCardinality != "0..*" {
 		t.Fatalf("unexpected cardinalities: %+v", edges[0])
 	}
+	domainEdge := system.Incoming(Endpoint{Type: "inventory/Part"})[1]
+	if domainEdge.Kind != "belongs_to" || domainEdge.From.Field != "partId" || domainEdge.TargetCardinality != "0..1" {
+		t.Fatalf("expected a separate domain edge, got %+v", domainEdge)
+	}
 }
 
 func TestInvalidInput(t *testing.T) {
@@ -50,6 +54,11 @@ func TestInvalidInput(t *testing.T) {
 		{"unverified lookup", "model", "mode: read", "mode: write", "/operation"},
 		{"missing result type", "model", "returns: dispatch/ShipmentReceipt", "returns: dispatch/Missing", "/returns"},
 		{"missing store", "model", "target: {store: files}", "target: {store: missing}", "/target/store"},
+		{"unknown domain endpoint", "model", "type: dispatch/Shipment, field: partId, cardinality", "type: dispatch/Missing, field: partId, cardinality", "/domain_relations/shipment_owner_part/from/type"},
+		{"unknown domain field", "model", "field: partId, cardinality:", "field: missing, cardinality:", "/domain_relations/shipment_owner_part/from/field"},
+		{"bad via", "model", "kind: belongs_to", "kind: belongs_to\n        via: dispatch/Missing", "/domain_relations/shipment_owner_part/via"},
+		{"belongs to many", "model", "cardinality: '0..1'", "cardinality: '0..*'", "/domain_relations/shipment_owner_part/to/cardinality"},
+		{"mixed many to many", "model", "kind: belongs_to", "kind: many_to_many", "/domain_relations/shipment_owner_part"},
 		{"bad field annotation", "annotations", "              id:", "              missing:", "/fields/missing"},
 		{"multiple docs", "annotations", "schema_version: 1", "schema_version: 1\n---\nschema_version: 1", "one YAML document"},
 		{"aliases", "model", "nullable: false", "nullable: *missing", "unknown anchor"},

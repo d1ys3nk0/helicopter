@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"html/template"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/d1ys3nk0/helicopter/model"
@@ -21,19 +19,23 @@ import (
 var assets embed.FS
 
 type row struct{ Name, Value, Detail string }
+type mappingLink struct {
+	Target, Ref, Kind, Coverage, Evidence string
+	Fields                                []row
+}
 type card struct {
-	ID, Ref, Module, Kind, Title, Description, Evidence string
-	Rows                                                []row
-	Sections                                            []section
+	ID, Ref, Module, View, Kind, Title, Description, Evidence string
+	Rows                                                      []row
+	Sections                                                  []section
+	Mappings                                                  []mappingLink
 }
 type section struct {
 	Name string
 	Rows []row
 }
 type graph struct {
-	Name string
-	Key  string
-	SVG  template.HTML
+	Module, View string
+	SVG          template.HTML
 }
 type module struct{ ID, Title, Description, Anchor string }
 type system struct {
@@ -171,7 +173,7 @@ func build(input *model.Input) (page, error) {
 				ref := mod + "/" + name
 				t := s.Types[ref]
 				ann := a.Modules[mod].Types[name]
-				c := card{ID: id(sid, "type", ref), Ref: ref, Module: mod, Kind: t.Kind, Title: ann.Title, Description: ann.Description, Evidence: ev(t.Evidence, s)}
+				c := card{ID: id(sid, "type", ref), Ref: ref, Module: mod, View: domainView, Kind: t.Kind, Title: ann.Title, Description: ann.Description, Evidence: ev(t.Evidence, s)}
 				if c.Title == "" {
 					c.Title = name
 				}
@@ -190,18 +192,7 @@ func build(input *model.Input) (page, error) {
 					}
 					add(&c, f, val, strings.TrimSpace(prose(pr)+" "+evp(x.Evidence, s)))
 				}
-				var mappings []row
-				for _, m := range keys(s.Mappings) {
-					x := s.Mappings[m]
-					if x.Type == ref {
-						var fields []string
-						for _, f := range keys(x.Fields) {
-							fields = append(fields, f+" → "+x.Fields[f])
-						}
-						mappings = append(mappings, row{m, x.Table, strings.Join(fields, ", ") + " " + ev(x.Evidence, s)})
-					}
-				}
-				sec(&c, "Storage mappings", mappings)
+				c.Mappings = mappingLinks(sid, s, ref, domainView)
 				addEdges(&c, s, a, model.Endpoint{Type: ref})
 				addOperations(&c, s, model.Endpoint{Type: ref})
 				v.Cards = append(v.Cards, c)
@@ -223,7 +214,7 @@ func build(input *model.Input) (page, error) {
 				ref := store + "/" + name
 				t := s.Tables[ref]
 				ann := a.Stores[store].Tables[name]
-				c := card{ID: id(sid, "table", ref), Ref: ref, Module: t.Owner, Kind: "table · schema", Title: ann.Title, Description: ann.Description, Evidence: ev(t.Evidence, s)}
+				c := card{ID: id(sid, "table", ref), Ref: ref, Module: t.Owner, View: databaseView, Kind: "table · schema", Title: ann.Title, Description: ann.Description, Evidence: ev(t.Evidence, s)}
 				if c.Title == "" {
 					c.Title = name
 				}
@@ -263,18 +254,8 @@ func build(input *model.Input) (page, error) {
 					cons = append(cons, row{x.Kind + " " + n, x.Definition + " " + strings.Join(x.Columns, ", "), evp(x.Evidence, s)})
 				}
 				sec(&c, "Keys and constraints", cons)
-				var maps []row
-				for _, n := range keys(s.Mappings) {
-					x := s.Mappings[n]
-					if x.Table == ref {
-						var fields []string
-						for _, f := range keys(x.Fields) {
-							fields = append(fields, f+" → "+x.Fields[f])
-						}
-						maps = append(maps, row{n, x.Type, strings.Join(fields, ", ") + " " + ev(x.Evidence, s)})
-					}
-				}
-				if len(maps) == 0 {
+				c.Mappings = mappingLinks(sid, s, ref, databaseView)
+				if len(c.Mappings) == 0 {
 					add(&c, "Coverage", "No declared type mapping", "")
 				}
 				accessed := false
@@ -288,7 +269,6 @@ func build(input *model.Input) (page, error) {
 				if !accessed {
 					add(&c, "Coverage", "Schema-only evidence so far (no verified operation)", "")
 				}
-				sec(&c, "Storage mappings", maps)
 				addEdges(&c, s, a, model.Endpoint{Table: ref})
 				addOperations(&c, s, model.Endpoint{Table: ref})
 				v.Cards = append(v.Cards, c)
@@ -323,16 +303,14 @@ func build(input *model.Input) (page, error) {
 		if len(joins) > 0 {
 			v.Cards = append(v.Cards, card{ID: id(sid, "joins"), Ref: "joins", Kind: "join views", Title: "Join views", Rows: joins})
 		}
-		mods := []string{""}
 		for _, module := range v.Modules {
-			mods = append(mods, module.ID)
-		}
-		for _, mod := range mods {
-			g, err := diagram(sid, mod, s)
-			if err != nil {
-				return p, err
+			for _, view := range []string{domainView, databaseView} {
+				g, err := diagram(sid, module.ID, view, s)
+				if err != nil {
+					return p, err
+				}
+				v.Graphs = append(v.Graphs, g)
 			}
-			v.Graphs = append(v.Graphs, g)
 		}
 		p.Systems = append(p.Systems, v)
 	}
@@ -345,6 +323,7 @@ func addEdges(c *card, s *model.System, annotations model.SystemAnnotations, ep 
 		edges []model.Edge
 	}{{"outgoing", s.Outgoing(ep)}, {"incoming", s.Incoming(ep)}} {
 		for _, e := range group.edges {
+			label := group.name + " · " + e.Kind + " · " + e.Name
 			var pairs []string
 			for i, x := range e.SourceColumns {
 				pairs = append(pairs, x+" → "+e.TargetColumns[i])
@@ -358,17 +337,24 @@ func addEdges(c *card, s *model.System, annotations model.SystemAnnotations, ep 
 					detail += fmt.Sprintf("; validated %t", *fk.Validated)
 				}
 			}
-			if e.Operation != "" {
-				detail += " · operation " + e.Operation
-			}
-			if e.Kind == "physical_fk" {
+			switch {
+			case strings.HasPrefix(e.ID, "domain_relation/"):
+				label = group.name + " · " + strings.ReplaceAll(e.Kind, "_", " ")
+				detail = e.SourceCardinality + " ↔ " + e.TargetCardinality
+				if e.Via != "" {
+					detail += " · via " + e.Via
+				}
+			case e.Kind == "physical_fk":
 				store, table, _ := strings.Cut(e.From.Table, "/")
 				detail += " · " + prose(annotations.Stores[store].Tables[table].ForeignKeys[e.Name])
-			} else {
+			default:
+				if e.Operation != "" {
+					detail += " · operation " + e.Operation
+				}
 				detail += " · " + prose(annotations.Relations[e.Name])
 			}
 			detail += " · " + ev(e.Evidence, s)
-			rows = append(rows, row{group.name + " · " + e.Kind + " · " + e.Name, endpoint(e.From) + " → " + endpoint(e.To), detail})
+			rows = append(rows, row{label, endpoint(e.From) + " → " + endpoint(e.To), detail})
 		}
 	}
 	sec(c, "Relationships", rows)
@@ -388,74 +374,35 @@ func addOperations(c *card, s *model.System, ep model.Endpoint) {
 	}
 	sec(c, "Verified operations", rows)
 }
-func diagram(sid, mod string, s *model.System) (graph, error) {
-	var b strings.Builder
-	b.WriteString("digraph G { graph [rankdir=LR, bgcolor=\"transparent\"]; node [shape=box, fontname=\"Helvetica\", fontsize=10]; edge [fontname=\"Helvetica\", fontsize=9];\n")
-	nodes := map[string]bool{}
-	if mod != "" {
-		for ref, table := range s.Tables {
-			if table.Owner == mod {
-				nodes[ref] = true
-			}
-		}
-	}
-	for _, e := range s.Edges {
-		from, to := e.From.Ref(), e.To.Ref()
-		fm, tm := owner(s, e.From), owner(s, e.To)
-		if mod == "" {
-			if fm == "" || tm == "" || fm == tm {
+func mappingLinks(sid string, s *model.System, ref, view string) []mappingLink {
+	var links []mappingLink
+	for _, name := range keys(s.Mappings) {
+		mapping := s.Mappings[name]
+		target, kind := mapping.Type, "type"
+		if view == domainView {
+			if mapping.Type != ref {
 				continue
 			}
-		} else if fm != mod && tm != mod {
+			target, kind = mapping.Table, "table"
+		} else if mapping.Table != ref {
 			continue
 		}
-		nodes[from] = true
-		nodes[to] = true
-		style := "solid"
-		switch e.Kind {
-		case "semantic_reference":
-			style = "dashed"
-		case "application_lookup":
-			style = "dotted"
+		link := mappingLink{Target: id(sid, kind, target), Ref: target, Evidence: ev(mapping.Evidence, s)}
+		switch mapping.Kind {
+		case "read":
+			link.Kind = "Confirmed Java read"
+		case "structural":
+			link.Kind = "Structural binding"
 		}
-		fmt.Fprintf(&b, "%s -> %s [style=%s, tooltip=%s];\n", strconv.Quote(from), strconv.Quote(to), strconv.Quote(style), strconv.Quote(e.Kind+" · "+e.Name))
-	}
-	for _, n := range keys(nodes) {
-		kind := "store"
-		if _, ok := s.Tables[n]; ok {
-			kind = "table"
-		} else if _, ok := s.Types[n]; ok {
-			kind = "type"
+		if len(mapping.Fields) == 0 {
+			link.Coverage = "Type and table only"
+		} else {
+			link.Coverage = "Recorded field pairs (coverage may be partial)"
 		}
-		fmt.Fprintf(&b, "%s [label=%s, URL=%s, tooltip=%s];\n", strconv.Quote(n), strconv.Quote(n), strconv.Quote("#"+id(sid, kind, n)), strconv.Quote("Open "+n))
+		for _, field := range keys(mapping.Fields) {
+			link.Fields = append(link.Fields, row{Name: field, Value: mapping.Fields[field]})
+		}
+		links = append(links, link)
 	}
-	b.WriteString("}\n")
-	cmd := exec.Command("dot", "-Tsvg")
-	cmd.Stdin = strings.NewReader(b.String())
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return graph{}, fmt.Errorf("dot for %s / %s: %w: %s", sid, mod, err, strings.TrimSpace(stderr.String()))
-	}
-	start := bytes.Index(out, []byte("<svg"))
-	if start < 0 {
-		return graph{}, fmt.Errorf("dot for %s / %s: output has no SVG", sid, mod)
-	}
-	out = out[start:]
-	name := mod
-	if name == "" {
-		name = "Cross-module"
-	}
-	return graph{Name: name, Key: mod, SVG: template.HTML(out)}, nil
-}
-func owner(s *model.System, e model.Endpoint) string {
-	if e.Type != "" {
-		m, _, _ := strings.Cut(e.Type, "/")
-		return m
-	}
-	if e.Table != "" {
-		return s.Tables[e.Table].Owner
-	}
-	return ""
+	return links
 }
