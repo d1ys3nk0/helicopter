@@ -20,7 +20,7 @@ Use the focused checks when validating a model against a supplied schema or enfo
 /tmp/hlcr validate-annotations --mp MODEL --ap ANNOTATIONS
 ```
 
-`validate-model` uses the specified local JSON Schema with self-contained references. `validate-annotations` checks the same facts and annotations as `validate` and requires an explicit non-blank `description` for each type, field, table, and column. Its coverage diagnostic lists every missing description by JSON Pointer.
+`validate-model` uses the specified local JSON Schema with self-contained references. `validate-annotations` checks the same facts and annotations as `validate` and requires an explicit non-blank `description` for each type, field, table, and column. Its coverage diagnostic lists every missing description by JSON Pointer. The bundled sample annotations are intentionally sparse: they support `validate` and `generate`, but do not satisfy the coverage check.
 
 ## Version 1 YAML
 
