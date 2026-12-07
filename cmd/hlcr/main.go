@@ -33,11 +33,23 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "validate":
 		return validate(args[1:], stdout, stderr)
 	case "validate-model":
-		return verify(args[1:], stdout, stderr, args[0], "schema", "JSON Schema file",
-			"Model is valid against the supplied schema.", model.VerifyModel)
+		return focusedCheck{
+			command:     "validate-model",
+			flag:        "schema",
+			placeholder: "SCHEMA",
+			description: "JSON Schema file",
+			success:     "Model is valid against the supplied schema.",
+			check:       model.VerifyModel,
+		}.run(args[1:], stdout, stderr)
 	case "validate-annotations":
-		return verify(args[1:], stdout, stderr, args[0], "ap", "annotations YAML file",
-			"Annotations are valid and all required descriptions are present.", model.VerifyAnnotations)
+		return focusedCheck{
+			command:     "validate-annotations",
+			flag:        "ap",
+			placeholder: "ANNOTATIONS",
+			description: "annotations YAML file",
+			success:     "Annotations are valid and all required descriptions are present.",
+			check:       model.VerifyAnnotations,
+		}.run(args[1:], stdout, stderr)
 	case "generate":
 		return generate(args[1:], stdout, stderr)
 	default:
@@ -46,12 +58,25 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-func verify(args []string, stdout, stderr io.Writer, command, argument, description, success string,
-	check func(string, string) error) int {
-	flags := flag.NewFlagSet("hlcr "+command, flag.ContinueOnError)
+// focusedCheck wires one focused validation subcommand to its model checker.
+type focusedCheck struct {
+	command     string
+	flag        string
+	placeholder string
+	description string
+	success     string
+	check       func(string, string) error
+}
+
+func (c focusedCheck) run(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("hlcr "+c.command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	mp := flags.String("mp", "", "model facts YAML file")
-	path := flags.String(argument, "", description)
+	path := flags.String(c.flag, "", c.description)
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "Usage: hlcr "+c.command+" --mp MODEL --"+c.flag+" "+c.placeholder)
+		flags.PrintDefaults()
+	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -62,11 +87,11 @@ func verify(args []string, stdout, stderr io.Writer, command, argument, descript
 		flags.Usage()
 		return 2
 	}
-	if err := check(*mp, *path); err != nil {
+	if err := c.check(*mp, *path); err != nil {
 		fmt.Fprintf(stderr, "hlcr: %v\n", err)
 		return 1
 	}
-	fmt.Fprintln(stdout, success)
+	fmt.Fprintln(stdout, c.success)
 	return 0
 }
 
