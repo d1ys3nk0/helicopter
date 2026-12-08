@@ -20,20 +20,20 @@ func TestGenerateAndPreserveOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	mp, ap := "../model/testdata/model.yaml", "../model/testdata/annotations.yaml"
-	if err := Generate(mp, ap, out); err != nil {
+	mp := "../model/testdata/model.yaml"
+	if err := Generate(mp, out); err != nil {
 		t.Fatal(err)
 	}
 	first, err := os.ReadFile(out)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"inventory/Part", "warehouse.parts", "shipment_part_fk", "part_id → id", "dispatch_shipment", "Нет объявленного маппинга типа", "Источник:"} {
+	for _, want := range []string{"inventory/Part", "warehouse.parts", "shipment_part_fk", "part_id → id", "dispatch_shipment", "The part identifier.", "The selected part.", "A shipment can be recorded before selecting a part.", "Dispatch reads the selected part at the time of shipment.", "Record a shipment after resolving the selected part.", "Нет объявленного маппинга типа", "Источник:"} {
 		if !strings.Contains(string(first), want) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	if err := Generate(mp, ap, out); err != nil {
+	if err := Generate(mp, out); err != nil {
 		t.Fatal(err)
 	}
 	second, _ := os.ReadFile(out)
@@ -43,14 +43,14 @@ func TestGenerateAndPreserveOutput(t *testing.T) {
 	if err := os.WriteFile(dot, []byte("#!/bin/sh\nprintf 'broken graph' >&2\nexit 4\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := Generate(mp, ap, out); err == nil || !strings.Contains(err.Error(), "broken graph") {
+	if err := Generate(mp, out); err == nil || !strings.Contains(err.Error(), "broken graph") {
 		t.Fatalf("missing dot diagnostic: %v", err)
 	}
 	after, _ := os.ReadFile(out)
 	if string(after) != string(first) {
 		t.Error("failure replaced output")
 	}
-	if err := Generate("missing.yaml", ap, out); err == nil {
+	if err := Generate("missing.yaml", out); err == nil {
 		t.Error("missing input accepted")
 	}
 	after, _ = os.ReadFile(out)
@@ -60,7 +60,7 @@ func TestGenerateAndPreserveOutput(t *testing.T) {
 	if err := os.Remove(dot); err != nil {
 		t.Fatal(err)
 	}
-	if err := Generate(mp, ap, out); err == nil || !strings.Contains(err.Error(), "dot") {
+	if err := Generate(mp, out); err == nil || !strings.Contains(err.Error(), "dot") {
 		t.Fatalf("missing startup diagnostic: %v", err)
 	}
 }
@@ -72,9 +72,9 @@ func TestGenerateOutputPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	mp, ap := "../model/testdata/model.yaml", "../model/testdata/annotations.yaml"
+	mp := "../model/testdata/model.yaml"
 	out := filepath.Join(dir, "review.html")
-	if err := Generate(mp, ap, out); err != nil {
+	if err := Generate(mp, out); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(out)
@@ -87,7 +87,7 @@ func TestGenerateOutputPermissions(t *testing.T) {
 	if err := os.Chmod(out, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Generate(mp, ap, out); err != nil {
+	if err := Generate(mp, out); err != nil {
 		t.Fatal(err)
 	}
 	info, err = os.Stat(out)
@@ -106,18 +106,22 @@ func TestEscaping(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	annotation := filepath.Join(dir, "annotations.yaml")
-	content := "---\n\nschema_version: 1\nsystems:\n  workshop:\n    description: '<script>alert(1)</script>'\n"
-	if err := os.WriteFile(annotation, []byte(content), 0600); err != nil {
+	facts, err := os.ReadFile("../model/testdata/model.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mp := filepath.Join(dir, "model.yaml")
+	content := strings.Replace(string(facts), "title: Workshop", "title: Workshop\n    description: '<script>alert(1)</script>'", 1)
+	if err := os.WriteFile(mp, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "out.html")
-	if err := Generate("../model/testdata/model.yaml", annotation, out); err != nil {
+	if err := Generate(mp, out); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(out)
 	if strings.Contains(string(b), "<script>alert(1)</script>") || !strings.Contains(string(b), "&lt;script&gt;alert(1)&lt;/script&gt;") {
-		t.Fatal("annotation not escaped")
+		t.Fatal("model prose not escaped")
 	}
 }
 
@@ -131,17 +135,14 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 		t.Fatal(err)
 	}
 	facts = []byte(strings.Replace(string(facts), "          shipping.shipments:\n", "          warehouse.shelves:\n            owner: inventory\n            evidence: {source: service, path: migrations/V001.sql, line: 1}\n            columns:\n              id: {type: uuid, nullable: false}\n          shipping.shipments:\n", 1))
-	mp := filepath.Join(dir, "facts.yaml")
+	facts = []byte(strings.Replace(string(facts), "      inventory:\n", "      inventory:\n        description: Inventory module description.\n", 1))
+	mp := filepath.Join(dir, "model.yaml")
 	if err := os.WriteFile(mp, facts, 0600); err != nil {
 		t.Fatal(err)
 	}
-	ann := "---\n\nschema_version: 1\nsystems:\n  workshop:\n    modules:\n      inventory:\n        title: Stock room\n        description: Inventory module description.\n"
-	ap := filepath.Join(dir, "annotations.yaml")
-	if err := os.WriteFile(ap, []byte(ann), 0600); err != nil {
-		t.Fatal(err)
-	}
+
 	out := filepath.Join(dir, "output.html")
-	if err := Generate(mp, ap, out); err != nil {
+	if err := Generate(mp, out); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(out)
@@ -185,7 +186,7 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 	if strings.Contains(html, "<?xml") || strings.Contains(html, "<!DOCTYPE svg") {
 		t.Error("SVG prolog embedded in HTML")
 	}
-	system, err := model.Load(mp, ap)
+	system, err := model.Load(mp)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,13 +208,12 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 }
 
 func TestModuleOverviewGraph(t *testing.T) {
-	input, err := model.Load("../model/testdata/model.yaml", "../model/testdata/annotations.yaml")
+	input, err := model.Load("../model/testdata/model.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := input.Systems["workshop"]
-	a := input.Annotations.Systems["workshop"]
-	links := crossModuleLinks(s, a)
+	links := crossModuleLinks(s)
 	counts := moduleCounts(links)
 	dot := moduleGraphDOT("workshop", s, links, counts)
 	// Every module is a plain node named after the module, even one without
@@ -324,7 +324,7 @@ func TestTableCoverageIndependentOfMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	input, err := model.Load("../model/testdata/model.yaml", "../model/testdata/annotations.yaml")
+	input, err := model.Load("../model/testdata/model.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,7 +390,7 @@ func TestTableCoverageIndependentOfMapping(t *testing.T) {
 	}
 }
 
-func TestAnnotationTitlesAreRendered(t *testing.T) {
+func TestInlineTitlesAreRendered(t *testing.T) {
 	dir := t.TempDir()
 	dot := filepath.Join(dir, "dot")
 	if err := os.WriteFile(dot, []byte("#!/bin/sh\nprintf '<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>'\n"), 0755); err != nil {
@@ -401,54 +401,25 @@ func TestAnnotationTitlesAreRendered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	facts = []byte(strings.Replace(string(facts), "id: {type: UUID}", "id: {type: UUID, type_ref: inventory/PartId}", 1))
-	mp := filepath.Join(dir, "facts.yaml")
-	if err := os.WriteFile(mp, facts, 0600); err != nil {
+	titles := strings.NewReplacer(
+		"title: Workshop", "title: System title",
+		"      inventory:\n", "      inventory:\n        title: Module title\n",
+		"          PartId:\n", "          PartId:\n            title: Referenced title\n",
+		"          Part:\n", "          Part:\n            title: Type title\n",
+		"type: UUID, description: The part identifier.", "type: UUID, type_ref: inventory/PartId, title: Field override",
+		"      db:\n", "      db:\n        title: Store title\n",
+		"          shipping.shipments:\n", "          shipping.shipments:\n            title: Table title\n",
+		"description: The selected part.", "title: Column title",
+		"              shipment_part_fk:\n", "              shipment_part_fk:\n                title: FK title\n",
+		"      shipment_part:\n", "      shipment_part:\n        title: Semantic title\n",
+		"      shipment_part_lookup:\n", "      shipment_part_lookup:\n        title: Lookup title\n",
+		"      dispatch_shipment:\n", "      dispatch_shipment:\n        title: Operation title\n",
+	).Replace(string(facts))
+	mp := filepath.Join(dir, "model.yaml")
+	if err := os.WriteFile(mp, []byte(titles), 0600); err != nil {
 		t.Fatal(err)
 	}
-	annotations := `---
-
-schema_version: 1
-systems:
-  workshop:
-    title: System title
-    modules:
-      inventory:
-        title: Module title
-        types:
-          PartId:
-            title: Referenced title
-          Part:
-            title: Type title
-            fields:
-              id:
-                title: Field override
-    stores:
-      db:
-        title: Store title
-        tables:
-          shipping.shipments:
-            title: Table title
-            columns:
-              part_id:
-                title: Column title
-            foreign_keys:
-              shipment_part_fk:
-                title: FK title
-    relations:
-      shipment_part:
-        title: Semantic title
-      shipment_part_lookup:
-        title: Lookup title
-    operations:
-      dispatch_shipment:
-        title: Operation title
-`
-	ap := filepath.Join(dir, "annotations.yaml")
-	if err := os.WriteFile(ap, []byte(annotations), 0600); err != nil {
-		t.Fatal(err)
-	}
-	input, err := model.Load(mp, ap)
+	input, err := model.Load(mp)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -494,10 +465,10 @@ systems:
 	if !find(part, "Field override") || find(part, "Referenced title") {
 		t.Error("explicit field title did not override referenced title")
 	}
-	ann := input.Annotations.Systems["workshop"]
-	module := ann.Modules["inventory"]
-	typ := module.Types["Part"]
-	delete(typ.Fields, "id")
+	partType := input.Systems["workshop"].Types["inventory/Part"]
+	field := partType.Fields["id"]
+	field.Title = ""
+	partType.Fields["id"] = field
 	result, err = build(input)
 	if err != nil {
 		t.Fatal(err)

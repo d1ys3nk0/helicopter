@@ -1,9 +1,10 @@
 ---
 
-schema_version: 1
+schema_version: 2
 
 systems:
   workshop:
+    title: Workshop
     sources:
       service:
         revision: 42c74b1
@@ -11,30 +12,36 @@ systems:
       inventory:
         types:
           Part:
+            description: A part kept in inventory.
             kind: entity
             evidence: {source: service, path: app/Part.java, line: 4}
             aggregate_root: {source: service, path: app/Part.java, line: 3}
             fields:
-              id: {type: UUID}
+              id: {type: UUID, description: The part identifier.}
           PartId:
+            description: Identifies a part.
             kind: typed_id
             evidence: {source: service, path: app/PartId.java, line: 4}
           Shelf:
+            description: A shelf in the stock room.
             kind: entity
             evidence: {source: service, path: app/Shelf.java, line: 4}
             fields:
-              label: {type: String}
+              label: {type: String, description: The printed shelf label.}
       dispatch:
         types:
           Shipment:
+            description: A shipment recorded by dispatch.
             kind: entity
             evidence: {source: service, path: app/Shipment.java, line: 8}
             fields:
-              partId: {type: UUID}
+              partId: {type: UUID, description: Identifies the selected part.}
           ShipmentPartLink:
+            description: Connects a shipment to a part.
             kind: link_record
             evidence: {source: service, path: app/ShipmentPartLink.java, line: 3}
           ShipmentReceipt:
+            description: Confirms that dispatch recorded a shipment.
             kind: dto
             evidence: {source: service, path: app/ShipmentReceipt.java, line: 3}
     stores:
@@ -52,21 +59,24 @@ systems:
                 evidence: {source: service, path: migrations/V001.sql, line: 2}
         tables:
           warehouse.parts:
+            description: Stores the workshop inventory.
             owner: inventory
             evidence: {source: service, path: migrations/V001.sql, line: 1}
             columns:
-              id: {type: uuid, nullable: false}
-              code: {type: warehouse.part_code, domain: warehouse.part_code, nullable: false}
+              id: {type: uuid, nullable: false, description: The stored part identifier.}
+              code: {type: warehouse.part_code, domain: warehouse.part_code, nullable: false, description: The inventory code.}
             primary_key: {columns: [id]}
           shipping.shipments:
+            description: Stores recorded shipments.
             owner: dispatch
             evidence: {source: service, path: migrations/V002.sql, line: 1}
             columns:
-              id: {type: uuid, nullable: false}
-              part_id: {type: uuid, nullable: true}
+              id: {type: uuid, nullable: false, description: The stored shipment identifier.}
+              part_id: {type: uuid, nullable: true, description: The selected part.}
             primary_key: {columns: [id]}
             foreign_keys:
               shipment_part_fk:
+                note: A shipment can be recorded before selecting a part.
                 columns: [part_id]
                 target_table: db/warehouse.parts
                 target_columns: [id]
@@ -91,6 +101,7 @@ systems:
         to: {type: inventory/Part, field: id}
         evidence: {source: service, path: app/Shipment.java, line: 9}
       shipment_part_lookup:
+        note: Dispatch reads the selected part at the time of shipment.
         kind: application_lookup
         from: {type: dispatch/Shipment}
         to: {table: db/warehouse.parts, column: id}
@@ -98,6 +109,7 @@ systems:
         evidence: {source: service, path: app/Dispatch.java, line: 20}
     operations:
       dispatch_shipment:
+        note: Record a shipment after resolving the selected part.
         module: dispatch
         returns: dispatch/ShipmentReceipt
         evidence: {source: service, path: app/Dispatch.java, line: 15, end_line: 24, symbol: dispatch}

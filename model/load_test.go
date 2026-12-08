@@ -8,7 +8,7 @@ import (
 )
 
 func TestLoad(t *testing.T) {
-	input, err := Load("testdata/model.yaml", "testdata/annotations.yaml")
+	input, err := Load("testdata/model.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,33 +39,35 @@ func TestLoad(t *testing.T) {
 }
 
 func TestInvalidInput(t *testing.T) {
-	tests := []struct{ name, file, old, replacement, diagnostic string }{
-		{"version", "model", "schema_version: 1", "schema_version: 2", "/schema_version"},
-		{"duplicate", "model", "schema_version: 1", "schema_version: 1\nschema_version: 1", "duplicate"},
-		{"wrong YAML type", "model", "nullable: false", "nullable: 'false'", "/nullable"},
-		{"unknown", "model", "kind: entity", "kind: entity\n            extra: true", "extra"},
-		{"bad table", "model", "target_table: db/warehouse.parts", "target_table: db/warehouse.missing", "target_table"},
-		{"bad domain", "model", "domain: warehouse.part_code", "domain: shipping.missing", "/domain"},
-		{"domain evidence", "model", "line: 2}", "line: 2, end_line: 1}", "/checks/part_code_not_empty/evidence/end_line"},
-		{"bad column", "model", "target_columns: [id]", "target_columns: [missing]", "target_columns"},
-		{"duplicate quoted key", "model", "schema_version: 1", "schema_version: 1\n'schema_version': 1", "duplicate"},
-		{"missing owner", "model", "owner: inventory", "owner: missing", "/owner"},
-		{"source traversal", "model", "path: app/Part.java", "path: ../app/Part.java", "/evidence/path"},
-		{"unverified lookup", "model", "mode: read", "mode: write", "/operation"},
-		{"missing result type", "model", "returns: dispatch/ShipmentReceipt", "returns: dispatch/Missing", "/returns"},
-		{"missing store", "model", "target: {store: files}", "target: {store: missing}", "/target/store"},
-		{"unknown domain endpoint", "model", "type: dispatch/Shipment, field: partId, cardinality", "type: dispatch/Missing, field: partId, cardinality", "/domain_relations/shipment_owner_part/from/type"},
-		{"unknown domain field", "model", "field: partId, cardinality:", "field: missing, cardinality:", "/domain_relations/shipment_owner_part/from/field"},
-		{"bad via", "model", "kind: belongs_to", "kind: belongs_to\n        via: dispatch/Missing", "/domain_relations/shipment_owner_part/via"},
-		{"belongs to many", "model", "cardinality: '0..1'", "cardinality: '0..*'", "/domain_relations/shipment_owner_part/to/cardinality"},
-		{"mixed many to many", "model", "kind: belongs_to", "kind: many_to_many", "/domain_relations/shipment_owner_part"},
-		{"bad field annotation", "annotations", "              id:", "              missing:", "/fields/missing"},
-		{"multiple docs", "annotations", "schema_version: 1", "schema_version: 1\n---\nschema_version: 1", "one YAML document"},
-		{"aliases", "model", "nullable: false", "nullable: *missing", "unknown anchor"},
+	tests := []struct{ name, old, replacement, diagnostic string }{
+		{"version", "schema_version: 2", "schema_version: 1", "/schema_version"},
+		{"duplicate", "schema_version: 2", "schema_version: 2\nschema_version: 2", "duplicate"},
+		{"wrong YAML type", "nullable: false", "nullable: 'false'", "/nullable"},
+		{"unknown", "kind: entity", "kind: entity\n            extra: true", "extra"},
+		{"bad table", "target_table: db/warehouse.parts", "target_table: db/warehouse.missing", "target_table"},
+		{"bad domain", "domain: warehouse.part_code", "domain: shipping.missing", "/domain"},
+		{"domain evidence", "line: 2}", "line: 2, end_line: 1}", "/checks/part_code_not_empty/evidence/end_line"},
+		{"bad column", "target_columns: [id]", "target_columns: [missing]", "target_columns"},
+		{"duplicate quoted key", "schema_version: 2", "schema_version: 2\n'schema_version': 1", "duplicate"},
+		{"missing owner", "owner: inventory", "owner: missing", "/owner"},
+		{"source traversal", "path: app/Part.java", "path: ../app/Part.java", "/evidence/path"},
+		{"unverified lookup", "mode: read", "mode: write", "/operation"},
+		{"missing result type", "returns: dispatch/ShipmentReceipt", "returns: dispatch/Missing", "/returns"},
+		{"missing store", "target: {store: files}", "target: {store: missing}", "/target/store"},
+		{"unknown domain endpoint", "type: dispatch/Shipment, field: partId, cardinality", "type: dispatch/Missing, field: partId, cardinality", "/domain_relations/shipment_owner_part/from/type"},
+		{"unknown domain field", "field: partId, cardinality:", "field: missing, cardinality:", "/domain_relations/shipment_owner_part/from/field"},
+		{"bad via", "kind: belongs_to", "kind: belongs_to\n        via: dispatch/Missing", "/domain_relations/shipment_owner_part/via"},
+		{"belongs to many", "cardinality: '0..1'", "cardinality: '0..*'", "/domain_relations/shipment_owner_part/to/cardinality"},
+		{"mixed many to many", "kind: belongs_to", "kind: many_to_many", "/domain_relations/shipment_owner_part"},
+		{"wrong prose type", "title: Workshop", "title: true", "/title"},
+		{"nested prose wrapper", "title: Workshop", "prose: {title: Workshop}", "prose"},
+		{"unknown prose location", "revision: 42c74b1", "revision: 42c74b1\n        description: Unknown", "description"},
+		{"multiple docs", "schema_version: 2", "schema_version: 2\n---\nschema_version: 2", "one YAML document"},
+		{"aliases", "nullable: false", "nullable: *missing", "unknown anchor"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			contents, err := os.ReadFile("testdata/" + tt.file + ".yaml")
+			contents, err := os.ReadFile("testdata/model.yaml")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -73,17 +75,11 @@ func TestInvalidInput(t *testing.T) {
 			if mutated == string(contents) {
 				t.Fatal("fixture replacement did not match")
 			}
-			temporary := filepath.Join(t.TempDir(), tt.file+".yaml")
+			temporary := filepath.Join(t.TempDir(), "model.yaml")
 			if err := os.WriteFile(temporary, []byte(mutated), 0600); err != nil {
 				t.Fatal(err)
 			}
-			modelPath, annotationPath := "testdata/model.yaml", "testdata/annotations.yaml"
-			if tt.file == "model" {
-				modelPath = temporary
-			} else {
-				annotationPath = temporary
-			}
-			if _, err := Load(modelPath, annotationPath); err == nil || !strings.Contains(err.Error(), tt.diagnostic) || !strings.Contains(err.Error(), temporary) {
+			if _, err := Load(temporary); err == nil || !strings.Contains(err.Error(), tt.diagnostic) || !strings.Contains(err.Error(), temporary) {
 				t.Fatalf("expected a diagnostic mentioning %q and %q, got %v", temporary, tt.diagnostic, err)
 			}
 		})
@@ -132,34 +128,13 @@ func TestNestedMappingAndProse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nested := strings.Replace(string(contents), "id: {type: UUID}", "identity: {type: Identity, type_ref: inventory/PartIdentity}\n          PartIdentity:\n            kind: value\n            evidence: {source: service, path: app/PartIdentity.java}\n            fields:\n              id: {type: UUID}", 1)
+	nested := strings.Replace(string(contents), "id: {type: UUID, description: The part identifier.}", "identity: {type: Identity, type_ref: inventory/PartIdentity, description: Field override.}\n          PartIdentity:\n            title: Identity\n            description: Type description.\n            kind: value\n            evidence: {source: service, path: app/PartIdentity.java}\n            fields:\n              id: {type: UUID}", 1)
 	nested = strings.Replace(nested, "fields: {id: id}", "fields: {identity.id: id}", 1)
 	nested = strings.Replace(nested, "to: {type: inventory/Part, field: id}", "to: {type: inventory/Part, field: identity.id}", 1)
 	if err := os.WriteFile(modelPath, []byte(nested), 0600); err != nil {
 		t.Fatal(err)
 	}
-	annotationPath := filepath.Join(t.TempDir(), "annotations.yaml")
-	annotations := `---
-
-schema_version: 1
-
-systems:
-  workshop:
-    modules:
-      inventory:
-        types:
-          PartIdentity:
-            title: Identity
-            description: Type description.
-          Part:
-            fields:
-              identity:
-                description: Field override.
-`
-	if err := os.WriteFile(annotationPath, []byte(annotations), 0600); err != nil {
-		t.Fatal(err)
-	}
-	input, err := Load(modelPath, annotationPath)
+	input, err := Load(modelPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,14 +144,14 @@ systems:
 		t.Fatalf("expected nested UUID field, got %+v", field)
 	}
 	top, _ := system.Field("inventory/Part", "identity")
-	prose := input.Annotations.Systems["workshop"].FieldProse("inventory/Part", "identity", top)
+	prose := system.FieldProse(top)
 	if prose.Title != "Identity" || prose.Description != "Field override." {
 		t.Fatalf("expected the type title and field override, got %+v", prose)
 	}
 }
 
 func TestPhysicalForeignKeyColumnQueries(t *testing.T) {
-	input, err := Load("testdata/model.yaml", "testdata/annotations.yaml")
+	input, err := Load("testdata/model.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

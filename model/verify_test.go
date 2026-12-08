@@ -20,20 +20,20 @@ func TestVerifyModelUsesEmbeddedSchema(t *testing.T) {
 	if err := VerifyModel("testdata/model.yaml", ""); err != nil {
 		t.Fatalf("embedded schema rejected the fixture: %v", err)
 	}
-	if version, ok := SchemaVersion(); !ok || version != 1 {
+	if version, ok := SchemaVersion(); !ok || version != 2 {
 		t.Fatalf("unexpected embedded schema version: %d, %v", version, ok)
 	}
 	contents, err := os.ReadFile("testdata/model.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	mutated := writeInput(t, "model.yaml", strings.Replace(string(contents), "schema_version: 1", "schema_version: 2", 1))
+	mutated := writeInput(t, "model.yaml", strings.Replace(string(contents), "schema_version: 2", "schema_version: 1", 1))
 	err = VerifyModel(mutated, "")
-	if err == nil || !strings.Contains(err.Error(), "schema_version 2") || !strings.Contains(err.Error(), "validates schema_version 1") {
+	if err == nil || !strings.Contains(err.Error(), "/schema_version") || !strings.Contains(err.Error(), "2") {
 		t.Fatalf("expected a version compatibility diagnostic, got %v", err)
 	}
 	// A malformed document still reaches the full validation diagnostics.
-	broken := writeInput(t, "broken.yaml", "schema_version: 1\nsystems: [")
+	broken := writeInput(t, "broken.yaml", "schema_version: 2\nsystems: [")
 	if err := VerifyModel(broken, ""); err == nil {
 		t.Fatal("malformed model accepted by the embedded schema")
 	}
@@ -41,7 +41,7 @@ func TestVerifyModelUsesEmbeddedSchema(t *testing.T) {
 
 func TestVerifyModelUsesSuppliedSchema(t *testing.T) {
 	facts := "testdata/model.yaml"
-	if err := VerifyModel(facts, "schemas/model-v1.json"); err != nil {
+	if err := VerifyModel(facts, "schemas/model-v2.json"); err != nil {
 		t.Fatal(err)
 	}
 	// The supplied schema controls the result, regardless of the embedded model shape.
@@ -66,9 +66,9 @@ func TestVerifyModelUsesSuppliedSchema(t *testing.T) {
 	}
 }
 
-func TestVerifyAnnotationsReportsAllMissingDescriptions(t *testing.T) {
-	facts := writeInput(t, "model.yaml", `
-schema_version: 1
+func TestVerifyCoverageReportsAllMissingDescriptions(t *testing.T) {
+	const complete = `
+schema_version: 2
 systems:
   workshop:
     sources: {code: {revision: current}}
@@ -78,11 +78,13 @@ systems:
           Item:
             kind: entity
             evidence: {source: code, path: Item.java}
+            description: Item tracked in inventory.
             fields:
-              id: {type: ItemID, type_ref: inventory/ItemID}
+              id: {type: ItemID, type_ref: inventory/ItemID, description: Identity assigned to this item.}
           ItemID:
             kind: typed_id
             evidence: {source: code, path: Item.java}
+            description: Identifier type used by inventory.
     stores:
       db:
         kind: postgresql
@@ -90,31 +92,11 @@ systems:
           inventory.item:
             owner: inventory
             evidence: {source: code, path: schema.sql}
-            columns:
-              id: {type: uuid, nullable: false}
-`)
-	const complete = `
-schema_version: 1
-systems:
-  workshop:
-    modules:
-      inventory:
-        types:
-          Item:
-            description: Item tracked in inventory.
-            fields:
-              id: {description: Identity assigned to this item.}
-          ItemID:
-            description: Identifier type used by inventory.
-    stores:
-      db:
-        tables:
-          inventory.item:
             description: Stores one row per item.
             columns:
-              id: {description: Stored identifier of the item.}
+              id: {type: uuid, nullable: false, description: Stored identifier of the item.}
 `
-	if err := VerifyAnnotations(facts, writeInput(t, "complete.yaml", complete)); err != nil {
+	if err := VerifyCoverage(writeInput(t, "complete.yaml", complete)); err != nil {
 		t.Fatal(err)
 	}
 	gaps := strings.NewReplacer(
@@ -123,7 +105,11 @@ systems:
 		"description: Stores one row per item.", "description: ''",
 		"description: Stored identifier of the item.", "title: Stored identifier",
 	).Replace(complete)
-	err := VerifyAnnotations(facts, writeInput(t, "gaps.yaml", gaps))
+	modelPath := writeInput(t, "gaps.yaml", gaps)
+	if _, err := Load(modelPath); err != nil {
+		t.Fatalf("ordinary validation requires optional prose: %v", err)
+	}
+	err := VerifyCoverage(modelPath)
 	if err == nil {
 		t.Fatal("expected coverage failure")
 	}
@@ -139,10 +125,14 @@ systems:
 		}
 	}
 	missing := filepath.Join(t.TempDir(), "missing.yaml")
-	if err := VerifyAnnotations(facts, missing); !os.IsNotExist(err) {
-		t.Fatalf("expected missing annotations error, got %v", err)
+	if err := VerifyCoverage(missing); !os.IsNotExist(err) {
+		t.Fatalf("expected missing model error, got %v", err)
 	}
-	if err := VerifyAnnotations(facts, writeInput(t, "broken.yaml", "systems: [")); err == nil {
-		t.Fatal("malformed annotations accepted")
+	if err := VerifyCoverage(writeInput(t, "broken.yaml", "systems: [")); err == nil {
+		t.Fatal("malformed model accepted")
+	}
+	dangling := strings.Replace(complete, "type_ref: inventory/ItemID", "type_ref: inventory/Missing", 1)
+	if err := VerifyCoverage(writeInput(t, "dangling.yaml", dangling)); err == nil || !strings.Contains(err.Error(), "/type_ref") {
+		t.Fatalf("expected dangling type reference to fail coverage validation, got %v", err)
 	}
 }

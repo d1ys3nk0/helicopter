@@ -8,11 +8,8 @@ import (
 	"testing"
 )
 
-const (
-	modelPath       = "../../model/testdata/model.yaml"
-	annotationsPath = "../../model/testdata/annotations.yaml"
-	schemaPath      = "../../model/schemas/model-v1.json"
-)
+const modelPath = "../../model/testdata/model.yaml"
+const schemaPath = "../../model/schemas/model-v2.json"
 
 func TestRunUsage(t *testing.T) {
 	var stdout, stderr bytes.Buffer
@@ -21,7 +18,7 @@ func TestRunUsage(t *testing.T) {
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"--help"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "validate-annotations") {
+	if code := run([]string{"--help"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "validate-coverage") {
 		t.Fatalf("help: code %d, stdout %q", code, stdout.String())
 	}
 	stdout.Reset()
@@ -33,7 +30,7 @@ func TestRunUsage(t *testing.T) {
 
 func TestRunValidate(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"validate", "--mp", modelPath, "--ap", annotationsPath}, &stdout, &stderr); code != 0 {
+	if code := run([]string{"validate", "--model", modelPath}, &stdout, &stderr); code != 0 {
 		t.Fatalf("validate: code %d, stderr %q", code, stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "valid") {
@@ -41,14 +38,14 @@ func TestRunValidate(t *testing.T) {
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"validate", "--mp", modelPath}, &stdout, &stderr); code != 2 {
+	if code := run([]string{"validate"}, &stdout, &stderr); code != 2 {
 		t.Fatalf("validate missing flag: code %d", code)
 	}
 }
 
 func TestRunValidateModel(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"validate-model", "--mp", modelPath, "--schema", schemaPath}, &stdout, &stderr); code != 0 {
+	if code := run([]string{"validate-model", "--model", modelPath, "--schema", schemaPath}, &stdout, &stderr); code != 0 {
 		t.Fatalf("validate-model: code %d, stderr %q", code, stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "valid") {
@@ -60,12 +57,12 @@ func TestRunValidateModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	mutated := filepath.Join(t.TempDir(), "model.yaml")
-	if err := os.WriteFile(mutated, []byte(strings.Replace(string(contents), "schema_version: 1", "schema_version: 2", 1)), 0600); err != nil {
+	if err := os.WriteFile(mutated, []byte(strings.Replace(string(contents), "schema_version: 2", "schema_version: 1", 1)), 0600); err != nil {
 		t.Fatal(err)
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"validate-model", "--mp", mutated, "--schema", schemaPath}, &stdout, &stderr); code != 1 {
+	if code := run([]string{"validate-model", "--model", mutated, "--schema", schemaPath}, &stdout, &stderr); code != 1 {
 		t.Fatalf("validate-model invalid: code %d", code)
 	}
 	if !strings.Contains(stderr.String(), mutated) {
@@ -75,18 +72,18 @@ func TestRunValidateModel(t *testing.T) {
 	// Without --schema the command validates against the schema embedded in the build.
 	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"validate-model", "--mp", modelPath}, &stdout, &stderr); code != 0 {
+	if code := run([]string{"validate-model", "--model", modelPath}, &stdout, &stderr); code != 0 {
 		t.Fatalf("validate-model embedded: code %d, stderr %q", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "embedded model schema") {
+	if !strings.Contains(stdout.String(), "valid") {
 		t.Errorf("embedded success message: %q", stdout.String())
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"validate-model", "--mp", mutated}, &stdout, &stderr); code != 1 {
+	if code := run([]string{"validate-model", "--model", mutated}, &stdout, &stderr); code != 1 {
 		t.Fatalf("validate-model embedded invalid: code %d", code)
 	}
-	if !strings.Contains(stderr.String(), "schema_version 2") || !strings.Contains(stderr.String(), "validates schema_version 1") {
+	if !strings.Contains(stderr.String(), "/schema_version") || !strings.Contains(stderr.String(), "2") {
 		t.Errorf("embedded version diagnostic: %q", stderr.String())
 	}
 
@@ -94,34 +91,33 @@ func TestRunValidateModel(t *testing.T) {
 	if code := run([]string{"validate-model", "-h"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("validate-model help: code %d", code)
 	}
-	if !strings.Contains(stderr.String(), "Usage: hlcr validate-model --mp MODEL [--schema SCHEMA]") {
+	if !strings.Contains(stderr.String(), "Usage: hlcr validate-model --model MODEL [--schema SCHEMA]") {
 		t.Errorf("validate-model usage line: %q", stderr.String())
 	}
 }
 
-func TestRunValidateAnnotations(t *testing.T) {
+func TestRunValidateCoverage(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	// The bundled sample annotations lack required descriptions.
-	if code := run([]string{"validate-annotations", "--mp", modelPath, "--ap", annotationsPath}, &stdout, &stderr); code != 1 {
-		t.Fatalf("validate-annotations: code %d, stdout %q", code, stdout.String())
+	if code := run([]string{"validate-coverage", "--model", modelPath}, &stdout, &stderr); code != 0 {
+		t.Fatalf("validate-coverage: code %d, stderr %q", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "missing or blank descriptions") {
-		t.Errorf("coverage diagnostic: %q", stderr.String())
+	if code := run([]string{"validate", "--mp", modelPath, "--ap", "annotations.yaml"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("retired pair flags accepted: code %d", code)
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"validate-annotations", "--mp", modelPath}, &stdout, &stderr); code != 2 {
-		t.Fatalf("validate-annotations missing flag: code %d", code)
+	if code := run([]string{"validate-coverage"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("validate-coverage missing flag: code %d", code)
 	}
-	if !strings.Contains(stderr.String(), "Usage: hlcr validate-annotations --mp MODEL --ap ANNOTATIONS") {
-		t.Errorf("validate-annotations usage line: %q", stderr.String())
+	if !strings.Contains(stderr.String(), "Usage: hlcr validate-coverage --model MODEL") {
+		t.Errorf("validate-coverage usage line: %q", stderr.String())
 	}
 }
 
 func TestRunGenerateWiring(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	out := filepath.Join(t.TempDir(), "review.html")
-	if code := run([]string{"generate", "--mp", "missing.yaml", "--ap", annotationsPath, "-o", out}, &stdout, &stderr); code != 1 {
+	if code := run([]string{"generate", "--model", "missing.yaml", "-o", out}, &stdout, &stderr); code != 1 {
 		t.Fatalf("generate: code %d", code)
 	}
 	if !strings.Contains(stderr.String(), "missing.yaml") {

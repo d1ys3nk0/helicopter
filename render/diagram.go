@@ -54,7 +54,7 @@ type moduleLink struct {
 	kind     string // exact YAML kind for display
 	from, to string // owning modules
 	text     string // concrete source → target pair
-	detail   string // cardinality, operation, annotations, evidence
+	detail   string // cardinality, operation, prose, evidence
 }
 
 var categoryOrder = []string{"domain", "semantic_reference", "physical_fk", "application"}
@@ -125,9 +125,9 @@ func moduleCounts(links []moduleLink) map[string][2]int {
 // moduleGraph renders every module as one node; edges show which module
 // depends on which and carry the number of links between the pair. Details
 // live in the per-module dependency modal.
-func moduleGraph(sid string, s *model.System, a model.SystemAnnotations) (graph, []moduleDeps, error) {
+func moduleGraph(sid string, s *model.System) (graph, []moduleDeps, error) {
 	out := graph{View: "modules"}
-	links := crossModuleLinks(s, a)
+	links := crossModuleLinks(s)
 	counts := moduleCounts(links)
 	dot := moduleGraphDOT(sid, s, links, counts)
 	svg, err := runDot(sid, "modules", "modules", dot)
@@ -268,7 +268,7 @@ func categorySummary(items []moduleLink) string {
 	return strings.Join(summary, " · ")
 }
 
-func crossModuleLinks(s *model.System, a model.SystemAnnotations) []moduleLink {
+func crossModuleLinks(s *model.System) []moduleLink {
 	var links []moduleLink
 	for _, e := range s.Edges {
 		from, to := owner(s, e.From), owner(s, e.To)
@@ -281,7 +281,7 @@ func crossModuleLinks(s *model.System, a model.SystemAnnotations) []moduleLink {
 			from:     from,
 			to:       to,
 			text:     edgePairText(s, e),
-			detail:   linkDetail(s, a, e) + " · " + ev(e.Evidence, s),
+			detail:   linkDetail(s, e) + " · " + ev(e.Evidence, s),
 		})
 	}
 	for _, name := range keys(s.Operations) {

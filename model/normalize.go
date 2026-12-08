@@ -40,20 +40,15 @@ func (s *System) edgesAt(endpoint Endpoint, side func(Edge) (Endpoint, []string)
 	return result
 }
 
-// FieldProse applies an explicit field annotation over the referenced type's prose.
-func (a SystemAnnotations) FieldProse(typeRef, fieldName string, field Field) Prose {
-	var prose Prose
-	if field.TypeRef != "" {
-		module, name, _ := strings.Cut(field.TypeRef, "/")
-		prose = a.Modules[module].Types[name].Prose
+// FieldProse fills empty field prose from the referenced type.
+func (s *System) FieldProse(field Field) Prose {
+	prose := field.Prose
+	referenced := s.Types[field.TypeRef]
+	if prose.Title == "" {
+		prose.Title = referenced.Title
 	}
-	module, name, _ := strings.Cut(typeRef, "/")
-	override := a.Modules[module].Types[name].Fields[fieldName]
-	if override.Title != "" {
-		prose.Title = override.Title
-	}
-	if override.Description != "" {
-		prose.Description = override.Description
+	if prose.Description == "" {
+		prose.Description = referenced.Description
 	}
 	return prose
 }

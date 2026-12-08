@@ -3,10 +3,10 @@ package model
 type Input struct {
 	SchemaVersion int                `json:"schema_version"`
 	Systems       map[string]*System `json:"systems"`
-	Annotations   Annotations        `json:"-"`
 }
 
 type System struct {
+	Prose
 	Sources         map[string]Source         `json:"sources"`
 	Modules         map[string]Module         `json:"modules"`
 	Stores          map[string]Store          `json:"stores"`
@@ -34,10 +34,12 @@ type Evidence struct {
 }
 
 type Module struct {
+	Prose
 	Types map[string]Type `json:"types"`
 }
 
 type Type struct {
+	Prose
 	Kind          string           `json:"kind"`
 	Evidence      Evidence         `json:"evidence"`
 	AggregateRoot *Evidence        `json:"aggregate_root"`
@@ -46,12 +48,14 @@ type Type struct {
 }
 
 type Field struct {
+	Prose
 	Type     string    `json:"type"`
 	TypeRef  string    `json:"type_ref"`
 	Evidence *Evidence `json:"evidence"`
 }
 
 type Store struct {
+	Prose
 	Domains map[string]SQLDomain `json:"domains"`
 	Kind    string               `json:"kind"`
 	Tables  map[string]Table     `json:"tables"`
@@ -64,6 +68,7 @@ type SQLDomain struct {
 }
 
 type Table struct {
+	Prose
 	Owner       string                `json:"owner"`
 	Evidence    Evidence              `json:"evidence"`
 	Columns     map[string]Column     `json:"columns"`
@@ -75,6 +80,7 @@ type Table struct {
 }
 
 type Column struct {
+	Prose
 	Domain    string    `json:"domain"`
 	Type      string    `json:"type"`
 	Nullable  bool      `json:"nullable"`
@@ -93,6 +99,8 @@ type Key struct {
 }
 
 type ForeignKey struct {
+	Prose
+	Note              string   `json:"note"`
 	Columns           []string `json:"columns"`
 	TargetTable       string   `json:"target_table"`
 	TargetColumns     []string `json:"target_columns"`
@@ -162,6 +170,8 @@ func (e Endpoint) Ref() string {
 }
 
 type Relation struct {
+	Prose
+	Note      string   `json:"note"`
 	Kind      string   `json:"kind"`
 	From      Endpoint `json:"from"`
 	To        Endpoint `json:"to"`
@@ -170,6 +180,8 @@ type Relation struct {
 }
 
 type Operation struct {
+	Prose
+	Note     string   `json:"note"`
 	Returns  string   `json:"returns"`
 	Module   string   `json:"module"`
 	Evidence Evidence `json:"evidence"`
@@ -203,42 +215,7 @@ type Join struct {
 	Right Edge
 }
 
-type Annotations struct {
-	SchemaVersion int                          `json:"schema_version"`
-	Systems       map[string]SystemAnnotations `json:"systems"`
-}
-
 type Prose struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
-	Note        string `json:"note"`
-}
-
-type SystemAnnotations struct {
-	Prose
-	Modules    map[string]ModuleAnnotations `json:"modules"`
-	Stores     map[string]StoreAnnotations  `json:"stores"`
-	Relations  map[string]Prose             `json:"relations"`
-	Operations map[string]Prose             `json:"operations"`
-}
-
-type ModuleAnnotations struct {
-	Prose
-	Types map[string]TypeAnnotations `json:"types"`
-}
-
-type TypeAnnotations struct {
-	Prose
-	Fields map[string]Prose `json:"fields"`
-}
-
-type StoreAnnotations struct {
-	Prose
-	Tables map[string]TableAnnotations `json:"tables"`
-}
-
-type TableAnnotations struct {
-	Prose
-	Columns     map[string]Prose `json:"columns"`
-	ForeignKeys map[string]Prose `json:"foreign_keys"`
 }

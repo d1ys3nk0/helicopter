@@ -1,4 +1,4 @@
-// Package model loads and validates Helicopter fact and annotation documents.
+// Package model loads and validates Helicopter model documents.
 package model
 
 import (
@@ -16,18 +16,11 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-//go:embed schemas/model-v1.json
+//go:embed schemas/model-v2.json
 var modelSchema []byte
 
-//go:embed schemas/annotations-v1.json
-var annotationsSchema []byte
-
-var factValidator = sync.OnceValues(func() (*jsonschema.Schema, error) {
-	return compileSchema("model-v1.json", modelSchema)
-})
-
-var annotationValidator = sync.OnceValues(func() (*jsonschema.Schema, error) {
-	return compileSchema("annotations-v1.json", annotationsSchema)
+var modelValidator = sync.OnceValues(func() (*jsonschema.Schema, error) {
+	return compileSchema("model-v2.json", modelSchema)
 })
 
 func compileSchema(name string, data []byte) (*jsonschema.Schema, error) {
@@ -43,9 +36,9 @@ func compileSchema(name string, data []byte) (*jsonschema.Schema, error) {
 	return compiler.Compile(resource)
 }
 
-// Load validates both files before returning their normalized facts and prose.
-func Load(modelPath, annotationsPath string) (*Input, error) {
-	input, err := loadPair(modelPath, annotationsPath)
+// Load validates a model before returning its normalized facts and prose.
+func Load(modelPath string) (*Input, error) {
+	input, err := loadModel(modelPath)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +48,7 @@ func Load(modelPath, annotationsPath string) (*Input, error) {
 	return input, nil
 }
 
-// VerifyModel checks the facts against the supplied JSON Schema file, or
+// VerifyModel checks the model shape against the supplied JSON Schema file, or
 // against this build's embedded model schema when schemaPath is empty.
 func VerifyModel(modelPath, schemaPath string) error {
 	if schemaPath == "" {
@@ -76,12 +69,9 @@ func VerifyModel(modelPath, schemaPath string) error {
 }
 
 func verifyModelEmbedded(modelPath string) error {
-	schema, err := factValidator()
+	schema, err := modelValidator()
 	if err != nil {
 		return fmt.Errorf("compile model schema: %w", err)
-	}
-	if err := checkModelVersion(modelPath); err != nil {
-		return fmt.Errorf("%s: %w", modelPath, err)
 	}
 	if err := loadDocument(modelPath, schema, nil); err != nil {
 		return fmt.Errorf("against the embedded model schema: %w", err)
@@ -106,90 +96,30 @@ var embeddedSchemaVersion = sync.OnceValues(func() (int, bool) {
 	return doc.Properties.SchemaVersion.Const, true
 })
 
-// declaredSchemaVersion reads the schema version a model document declares.
-// It ignores unreadable or malformed documents so full validation reports
-// those instead.
-func declaredSchemaVersion(modelPath string) (int, bool) {
-	file, err := os.Open(modelPath)
-	if err != nil {
-		return 0, false
-	}
-	defer file.Close()
-	var document yaml.Node
-	decoder := yaml.NewDecoder(file)
-	if decoder.Decode(&document) != nil || document.Kind != yaml.DocumentNode || len(document.Content) != 1 {
-		return 0, false
-	}
-	mapping := document.Content[0]
-	if mapping.Kind != yaml.MappingNode {
-		return 0, false
-	}
-	for index := 0; index+1 < len(mapping.Content); index += 2 {
-		key, value := mapping.Content[index], mapping.Content[index+1]
-		if key.Kind != yaml.ScalarNode || key.Value != "schema_version" || value.Kind != yaml.ScalarNode {
-			continue
-		}
-		version, err := strconv.Atoi(value.Value)
-		if err != nil {
-			return 0, false
-		}
-		return version, true
-	}
-	return 0, false
-}
-
-// checkModelVersion rejects a model whose declared schema version differs
-// from the schema embedded in this build.
-func checkModelVersion(modelPath string) error {
-	declared, ok := declaredSchemaVersion(modelPath)
-	if !ok {
-		return nil
-	}
-	version, ok := embeddedSchemaVersion()
-	if !ok || declared == version {
-		return nil
-	}
-	return invalid("/schema_version", "model declares schema_version %d; this build validates schema_version %d", declared, version)
-}
-
-// VerifyAnnotations checks both documents and requires descriptions for types,
+// VerifyCoverage validates a model and requires explicit descriptions for types,
 // fields, tables, and columns.
-func VerifyAnnotations(modelPath, annotationsPath string) error {
-	input, err := loadPair(modelPath, annotationsPath)
+func VerifyCoverage(modelPath string) error {
+	input, err := loadModel(modelPath)
 	if err != nil {
 		return err
 	}
 	if err := input.validateDescriptions(); err != nil {
-		return fmt.Errorf("%s: %w", annotationsPath, err)
+		return fmt.Errorf("%s: %w", modelPath, err)
 	}
 	return nil
 }
 
-func loadPair(modelPath, annotationsPath string) (*Input, error) {
+func loadModel(modelPath string) (*Input, error) {
 	var input Input
-	facts, err := factValidator()
+	schema, err := modelValidator()
 	if err != nil {
 		return nil, fmt.Errorf("compile model schema: %w", err)
 	}
-	if err := checkModelVersion(modelPath); err != nil {
-		return nil, fmt.Errorf("%s: %w", modelPath, err)
-	}
-	if err := loadDocument(modelPath, facts, &input); err != nil {
+	if err := loadDocument(modelPath, schema, &input); err != nil {
 		return nil, err
 	}
 	if err := input.validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", modelPath, err)
-	}
-
-	annotations, err := annotationValidator()
-	if err != nil {
-		return nil, fmt.Errorf("compile annotations schema: %w", err)
-	}
-	if err := loadDocument(annotationsPath, annotations, &input.Annotations); err != nil {
-		return nil, err
-	}
-	if err := input.validateAnnotations(); err != nil {
-		return nil, fmt.Errorf("%s: %w", annotationsPath, err)
 	}
 	return &input, nil
 }

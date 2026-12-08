@@ -94,8 +94,8 @@ func endpoint(e model.Endpoint) string {
 	}
 	return v
 }
-func prose(p model.Prose) string {
-	return strings.TrimSpace(strings.Join([]string{p.Title, p.Description, p.Note}, " "))
+func prose(parts ...string) string {
+	return strings.TrimSpace(strings.Join(parts, " "))
 }
 func add(c *card, name, value, detail string) { c.Rows = append(c.Rows, row{name, value, detail}) }
 func sec(c *card, name string, rows []row) {
@@ -117,9 +117,9 @@ func keyText(k model.Key) string {
 	return v
 }
 
-// Generate validates both inputs before invoking dot and atomically replaces output.
-func Generate(mp, ap, out string) error {
-	input, err := model.Load(mp, ap)
+// Generate validates the model before invoking dot and atomically replaces output.
+func Generate(modelPath, out string) error {
+	input, err := model.Load(modelPath)
 	if err != nil {
 		return err
 	}
@@ -166,18 +166,17 @@ func build(input *model.Input) (page, error) {
 	var p page
 	for _, sid := range keys(input.Systems) {
 		s := input.Systems[sid]
-		a := input.Annotations.Systems[sid]
-		v := system{ID: sid, Title: a.Title, Description: a.Description}
+		v := system{ID: sid, Title: s.Title, Description: s.Description}
 		if v.Title == "" {
 			v.Title = sid
 		}
-		overview, deps, err := moduleGraph(sid, s, a)
+		overview, deps, err := moduleGraph(sid, s)
 		if err != nil {
 			return p, err
 		}
 		v.Overview, v.ModuleDeps = overview, deps
 		for _, name := range keys(s.Modules) {
-			mt := moduleTab{ID: name, Anchor: "tab-" + name, Description: a.Modules[name].Description}
+			mt := moduleTab{ID: name, Anchor: "tab-" + name, Description: s.Modules[name].Description}
 			if mt.Domain, err = diagram(sid, name, domainView, s); err != nil {
 				return p, err
 			}
@@ -190,8 +189,7 @@ func build(input *model.Input) (page, error) {
 			for _, name := range keys(s.Modules[module].Types) {
 				ref := module + "/" + name
 				t := s.Types[ref]
-				ann := a.Modules[module].Types[name]
-				c := card{ID: id(sid, "type", ref), Ref: ref, Name: name, Module: module, Kind: t.Kind, Title: ann.Title, Description: ann.Description, Evidence: ev(t.Evidence, s)}
+				c := card{ID: id(sid, "type", ref), Ref: ref, Name: name, Module: module, Kind: t.Kind, Title: t.Title, Description: t.Description, Evidence: ev(t.Evidence, s)}
 				if t.AggregateRoot != nil {
 					add(&c, "Корень агрегата", "объявлен", ev(*t.AggregateRoot, s))
 				}
@@ -200,15 +198,15 @@ func build(input *model.Input) (page, error) {
 				}
 				for _, f := range keys(t.Fields) {
 					x := t.Fields[f]
-					pr := a.FieldProse(ref, f, x)
+					pr := s.FieldProse(x)
 					val := x.Type
 					if x.TypeRef != "" {
 						val += " → " + x.TypeRef
 					}
-					add(&c, f, val, strings.TrimSpace(prose(pr)+" "+evp(x.Evidence, s)))
+					add(&c, f, val, prose(prose(pr.Title, pr.Description), evp(x.Evidence, s)))
 				}
 				c.Mappings = mappingLinks(sid, s, ref, domainView)
-				addEdges(&c, s, a, model.Endpoint{Type: ref})
+				addEdges(&c, s, model.Endpoint{Type: ref})
 				addOperations(&c, s, model.Endpoint{Type: ref})
 				v.Modals = append(v.Modals, c)
 			}
@@ -228,8 +226,7 @@ func build(input *model.Input) (page, error) {
 			for _, name := range keys(st.Tables) {
 				ref := store + "/" + name
 				t := s.Tables[ref]
-				ann := a.Stores[store].Tables[name]
-				c := card{ID: id(sid, "table", ref), Ref: ref, Name: name, Module: t.Owner, Kind: "таблица · " + st.Kind, Title: ann.Title, Description: ann.Description, Evidence: ev(t.Evidence, s)}
+				c := card{ID: id(sid, "table", ref), Ref: ref, Name: name, Module: t.Owner, Kind: "таблица · " + st.Kind, Title: t.Title, Description: t.Description, Evidence: ev(t.Evidence, s)}
 				for _, col := range keys(t.Columns) {
 					x := t.Columns[col]
 					val := x.Type
@@ -247,7 +244,7 @@ func build(input *model.Input) (page, error) {
 					if x.Generated != "" {
 						val += " · generated " + x.Generated
 					}
-					add(&c, col, val, strings.TrimSpace(prose(ann.Columns[col])+" "+evp(x.Evidence, s)))
+					add(&c, col, val, prose(prose(x.Title, x.Description), evp(x.Evidence, s)))
 				}
 				var cons []row
 				if t.PrimaryKey != nil {
@@ -281,19 +278,18 @@ func build(input *model.Input) (page, error) {
 				if !accessed {
 					add(&c, "Покрытие", "Пока только схема: подтверждённых операций нет", "")
 				}
-				addEdges(&c, s, a, model.Endpoint{Table: ref})
+				addEdges(&c, s, model.Endpoint{Table: ref})
 				addOperations(&c, s, model.Endpoint{Table: ref})
 				v.Modals = append(v.Modals, c)
 			}
-			c := card{ID: id(sid, "store", store), Ref: store, Name: store, Kind: "хранилище · " + st.Kind, Title: a.Stores[store].Title, Description: a.Stores[store].Description}
+			c := card{ID: id(sid, "store", store), Ref: store, Name: store, Kind: "хранилище · " + st.Kind, Title: st.Title, Description: st.Description}
 			add(&c, "Вид", st.Kind, "")
 			addOperations(&c, s, model.Endpoint{Store: store})
 			v.Modals = append(v.Modals, c)
 		}
 		for _, n := range keys(s.Operations) {
 			x := s.Operations[n]
-			pr := a.Operations[n]
-			c := card{ID: id(sid, "operation", n), Ref: n, Name: n, Module: x.Module, Kind: "операция", Title: pr.Title, Description: strings.TrimSpace(strings.Join([]string{pr.Description, pr.Note}, " ")), Evidence: ev(x.Evidence, s)}
+			c := card{ID: id(sid, "operation", n), Ref: n, Name: n, Module: x.Module, Kind: "операция", Title: x.Title, Description: prose(x.Description, x.Note), Evidence: ev(x.Evidence, s)}
 			if x.Returns != "" {
 				add(&c, "Возвращает", x.Returns, "")
 			}
@@ -307,7 +303,7 @@ func build(input *model.Input) (page, error) {
 	return p, nil
 }
 
-func addEdges(c *card, s *model.System, annotations model.SystemAnnotations, ep model.Endpoint) {
+func addEdges(c *card, s *model.System, ep model.Endpoint) {
 	var rows []row
 	for _, group := range []struct {
 		name  string
@@ -318,7 +314,7 @@ func addEdges(c *card, s *model.System, annotations model.SystemAnnotations, ep 
 			if strings.HasPrefix(e.ID, "domain_relation/") {
 				label = group.name + " · " + strings.ReplaceAll(e.Kind, "_", " ")
 			}
-			detail := linkDetail(s, annotations, e) + " · " + ev(e.Evidence, s)
+			detail := linkDetail(s, e) + " · " + ev(e.Evidence, s)
 			rows = append(rows, row{label, endpoint(e.From) + " → " + endpoint(e.To), detail})
 		}
 	}
@@ -326,7 +322,7 @@ func addEdges(c *card, s *model.System, annotations model.SystemAnnotations, ep 
 }
 
 // linkDetail renders the shared detail text for one relationship edge.
-func linkDetail(s *model.System, annotations model.SystemAnnotations, e model.Edge) string {
+func linkDetail(s *model.System, e model.Edge) string {
 	var detail string
 	switch {
 	case strings.HasPrefix(e.ID, "domain_relation/"):
@@ -346,15 +342,15 @@ func linkDetail(s *model.System, annotations model.SystemAnnotations, e model.Ed
 		if fk.Validated != nil {
 			detail += fmt.Sprintf("; validated %t", *fk.Validated)
 		}
-		store, table, _ := strings.Cut(e.From.Table, "/")
-		if p := prose(annotations.Stores[store].Tables[table].ForeignKeys[e.Name]); p != "" {
+		if p := prose(fk.Title, fk.Description, fk.Note); p != "" {
 			detail += " · " + p
 		}
 	default:
 		if e.Operation != "" {
 			detail += " · операция " + e.Operation
 		}
-		if p := prose(annotations.Relations[e.Name]); p != "" {
+		relation := s.Relations[e.Name]
+		if p := prose(relation.Title, relation.Description, relation.Note); p != "" {
 			detail += " · " + p
 		}
 	}
