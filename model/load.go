@@ -103,7 +103,7 @@ func VerifyCoverage(modelPath string) error {
 	if err != nil {
 		return err
 	}
-	if err := input.validateDescriptions(); err != nil {
+	if err := input.ValidateDescriptions(); err != nil {
 		return fmt.Errorf("%s: %w", modelPath, err)
 	}
 	return nil

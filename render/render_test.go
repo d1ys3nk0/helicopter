@@ -112,6 +112,7 @@ func TestEscaping(t *testing.T) {
 	}
 	mp := filepath.Join(dir, "model.yaml")
 	content := strings.Replace(string(facts), "title: Workshop", "title: Workshop\n    description: '<script>alert(1)</script>'", 1)
+	content = strings.Replace(content, "      inventory:", "      inventory:\n        title: 'Parts < Stock & Supply'", 1)
 	if err := os.WriteFile(mp, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -122,6 +123,9 @@ func TestEscaping(t *testing.T) {
 	b, _ := os.ReadFile(out)
 	if strings.Contains(string(b), "<script>alert(1)</script>") || !strings.Contains(string(b), "&lt;script&gt;alert(1)&lt;/script&gt;") {
 		t.Fatal("model prose not escaped")
+	}
+	if !strings.Contains(string(b), `<h3>Parts &lt; Stock &amp; Supply</h3>`) {
+		t.Fatal("module panel missing the escaped title heading")
 	}
 }
 

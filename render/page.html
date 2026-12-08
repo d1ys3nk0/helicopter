@@ -79,6 +79,7 @@
   </div>
   {{range .Modules}}
   <div role="tabpanel" id="panel-{{$sid}}-{{.ID}}" data-panel="{{.ID}}" aria-label="{{.ID}}" hidden>
+    {{if .Title}}<h3>{{.Title}}</h3>{{end}}
     {{if .Description}}<p class="module-desc">{{.Description}}</p>{{end}}
     <section class="diagram-section">
       <h3>Доменная модель</h3>

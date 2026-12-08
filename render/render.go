@@ -38,8 +38,8 @@ type graph struct {
 	SVG          template.HTML
 }
 type moduleTab struct {
-	ID, Description, Anchor string
-	Domain, Schema          graph
+	ID, Title, Description, Anchor string
+	Domain, Schema                 graph
 }
 type system struct {
 	ID, Title, Description string
@@ -119,9 +119,24 @@ func keyText(k model.Key) string {
 
 // Generate validates the model before invoking dot and atomically replaces output.
 func Generate(modelPath, out string) error {
+	return GenerateWithOptions(modelPath, out, Options{})
+}
+
+// Options controls validation during generation.
+type Options struct {
+	RequireCoverage bool
+}
+
+// GenerateWithOptions validates and renders the model before replacing output.
+func GenerateWithOptions(modelPath, out string, options Options) error {
 	input, err := model.Load(modelPath)
 	if err != nil {
 		return err
+	}
+	if options.RequireCoverage {
+		if err := input.ValidateDescriptions(); err != nil {
+			return err
+		}
 	}
 	p, err := build(input)
 	if err != nil {
@@ -176,7 +191,8 @@ func build(input *model.Input) (page, error) {
 		}
 		v.Overview, v.ModuleDeps = overview, deps
 		for _, name := range keys(s.Modules) {
-			mt := moduleTab{ID: name, Anchor: "tab-" + name, Description: s.Modules[name].Description}
+			module := s.Modules[name]
+			mt := moduleTab{ID: name, Anchor: "tab-" + name, Title: module.Title, Description: module.Description}
 			if mt.Domain, err = diagram(sid, name, domainView, s); err != nil {
 				return p, err
 			}

@@ -5,7 +5,8 @@ import (
 	"strings"
 )
 
-func (i *Input) validateDescriptions() error {
+// ValidateDescriptions checks that all required model descriptions are present.
+func (i *Input) ValidateDescriptions() error {
 	var missing []string
 	check := func(path, description string) {
 		if strings.TrimSpace(description) == "" {

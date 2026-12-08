@@ -127,3 +127,37 @@ func TestRunGenerateWiring(t *testing.T) {
 		t.Error("failed generate created an output file")
 	}
 }
+
+func TestRunGenerateRequireCoverageRejectsBlankDescription(t *testing.T) {
+	dir := t.TempDir()
+	data, err := os.ReadFile(modelPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sparse := filepath.Join(dir, "sparse.yaml")
+	content := strings.Replace(string(data), "description: The part identifier.", "description: '  '", 1)
+	if err := os.WriteFile(sparse, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "review.html")
+	const prior = "<html>prior review</html>"
+	if err := os.WriteFile(out, []byte(prior), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// The coverage diagnostic must take precedence even when dot is unavailable.
+	t.Setenv("PATH", dir)
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"generate", "--model", sparse, "--require-coverage", "-o", out}, &stdout, &stderr); code != 1 {
+		t.Errorf("generate: code %d, stderr %q", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "/systems/workshop/modules/inventory/types/Part/fields/id/description") {
+		t.Errorf("missing coverage diagnostic: %q", stderr.String())
+	}
+	after, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != prior {
+		t.Errorf("failed generation changed the prior review: %q", after)
+	}
+}

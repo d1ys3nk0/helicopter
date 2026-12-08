@@ -19,7 +19,7 @@ const usage = `Usage: hlcr <command>
   validate --model MODEL
   validate-model --model MODEL [--schema SCHEMA]
   validate-coverage --model MODEL
-  generate --model MODEL -o HTML`
+  generate --model MODEL [--require-coverage] -o HTML`
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -54,10 +54,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		check = model.VerifyCoverage
 		success = "Model is valid and all required descriptions are present."
 	case "generate":
+		requireCoverage := flags.Bool("require-coverage", false, "require all model descriptions covered by validate-coverage")
 		flags.StringVar(&outputPath, "o", "", "output HTML file")
-		suffix = " -o HTML"
+		suffix = " [--require-coverage] -o HTML"
 		check = func(path string) error {
-			return render.Generate(path, outputPath)
+			return render.GenerateWithOptions(path, outputPath, render.Options{RequireCoverage: *requireCoverage})
 		}
 	default:
 		fmt.Fprintf(stderr, "hlcr: unknown command %q\n", command)
