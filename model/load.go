@@ -55,8 +55,12 @@ func Load(modelPath, annotationsPath string) (*Input, error) {
 	return input, nil
 }
 
-// VerifyModel checks the facts against the caller's JSON Schema.
+// VerifyModel checks the facts against the supplied JSON Schema file, or
+// against this build's embedded model schema when schemaPath is empty.
 func VerifyModel(modelPath, schemaPath string) error {
+	if schemaPath == "" {
+		return verifyModelEmbedded(modelPath)
+	}
 	data, err := os.ReadFile(schemaPath)
 	if err != nil {
 		return err
@@ -69,6 +73,83 @@ func VerifyModel(modelPath, schemaPath string) error {
 		return fmt.Errorf("against schema %s: %w", schemaPath, err)
 	}
 	return nil
+}
+
+func verifyModelEmbedded(modelPath string) error {
+	schema, err := factValidator()
+	if err != nil {
+		return fmt.Errorf("compile model schema: %w", err)
+	}
+	if err := checkModelVersion(modelPath); err != nil {
+		return fmt.Errorf("%s: %w", modelPath, err)
+	}
+	if err := loadDocument(modelPath, schema, nil); err != nil {
+		return fmt.Errorf("against the embedded model schema: %w", err)
+	}
+	return nil
+}
+
+// SchemaVersion returns the model schema version embedded in this build.
+func SchemaVersion() (int, bool) { return embeddedSchemaVersion() }
+
+var embeddedSchemaVersion = sync.OnceValues(func() (int, bool) {
+	var doc struct {
+		Properties struct {
+			SchemaVersion struct {
+				Const int `json:"const"`
+			} `json:"schema_version"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(modelSchema, &doc); err != nil {
+		return 0, false
+	}
+	return doc.Properties.SchemaVersion.Const, true
+})
+
+// declaredSchemaVersion reads the schema version a model document declares.
+// It ignores unreadable or malformed documents so full validation reports
+// those instead.
+func declaredSchemaVersion(modelPath string) (int, bool) {
+	file, err := os.Open(modelPath)
+	if err != nil {
+		return 0, false
+	}
+	defer file.Close()
+	var document yaml.Node
+	decoder := yaml.NewDecoder(file)
+	if decoder.Decode(&document) != nil || document.Kind != yaml.DocumentNode || len(document.Content) != 1 {
+		return 0, false
+	}
+	mapping := document.Content[0]
+	if mapping.Kind != yaml.MappingNode {
+		return 0, false
+	}
+	for index := 0; index+1 < len(mapping.Content); index += 2 {
+		key, value := mapping.Content[index], mapping.Content[index+1]
+		if key.Kind != yaml.ScalarNode || key.Value != "schema_version" || value.Kind != yaml.ScalarNode {
+			continue
+		}
+		version, err := strconv.Atoi(value.Value)
+		if err != nil {
+			return 0, false
+		}
+		return version, true
+	}
+	return 0, false
+}
+
+// checkModelVersion rejects a model whose declared schema version differs
+// from the schema embedded in this build.
+func checkModelVersion(modelPath string) error {
+	declared, ok := declaredSchemaVersion(modelPath)
+	if !ok {
+		return nil
+	}
+	version, ok := embeddedSchemaVersion()
+	if !ok || declared == version {
+		return nil
+	}
+	return invalid("/schema_version", "model declares schema_version %d; this build validates schema_version %d", declared, version)
 }
 
 // VerifyAnnotations checks both documents and requires descriptions for types,
@@ -89,6 +170,9 @@ func loadPair(modelPath, annotationsPath string) (*Input, error) {
 	facts, err := factValidator()
 	if err != nil {
 		return nil, fmt.Errorf("compile model schema: %w", err)
+	}
+	if err := checkModelVersion(modelPath); err != nil {
+		return nil, fmt.Errorf("%s: %w", modelPath, err)
 	}
 	if err := loadDocument(modelPath, facts, &input); err != nil {
 		return nil, err

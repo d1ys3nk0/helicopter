@@ -72,11 +72,29 @@ func TestRunValidateModel(t *testing.T) {
 		t.Errorf("diagnostic should name the model file: %q", stderr.String())
 	}
 
+	// Without --schema the command validates against the schema embedded in the build.
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"validate-model", "--mp", modelPath}, &stdout, &stderr); code != 0 {
+		t.Fatalf("validate-model embedded: code %d, stderr %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "embedded model schema") {
+		t.Errorf("embedded success message: %q", stdout.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"validate-model", "--mp", mutated}, &stdout, &stderr); code != 1 {
+		t.Fatalf("validate-model embedded invalid: code %d", code)
+	}
+	if !strings.Contains(stderr.String(), "schema_version 2") || !strings.Contains(stderr.String(), "validates schema_version 1") {
+		t.Errorf("embedded version diagnostic: %q", stderr.String())
+	}
+
 	stderr.Reset()
 	if code := run([]string{"validate-model", "-h"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("validate-model help: code %d", code)
 	}
-	if !strings.Contains(stderr.String(), "Usage: hlcr validate-model --mp MODEL --schema SCHEMA") {
+	if !strings.Contains(stderr.String(), "Usage: hlcr validate-model --mp MODEL [--schema SCHEMA]") {
 		t.Errorf("validate-model usage line: %q", stderr.String())
 	}
 }

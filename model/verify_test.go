@@ -16,6 +16,29 @@ func writeInput(t *testing.T, name, contents string) string {
 	return path
 }
 
+func TestVerifyModelUsesEmbeddedSchema(t *testing.T) {
+	if err := VerifyModel("testdata/model.yaml", ""); err != nil {
+		t.Fatalf("embedded schema rejected the fixture: %v", err)
+	}
+	if version, ok := SchemaVersion(); !ok || version != 1 {
+		t.Fatalf("unexpected embedded schema version: %d, %v", version, ok)
+	}
+	contents, err := os.ReadFile("testdata/model.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutated := writeInput(t, "model.yaml", strings.Replace(string(contents), "schema_version: 1", "schema_version: 2", 1))
+	err = VerifyModel(mutated, "")
+	if err == nil || !strings.Contains(err.Error(), "schema_version 2") || !strings.Contains(err.Error(), "validates schema_version 1") {
+		t.Fatalf("expected a version compatibility diagnostic, got %v", err)
+	}
+	// A malformed document still reaches the full validation diagnostics.
+	broken := writeInput(t, "broken.yaml", "schema_version: 1\nsystems: [")
+	if err := VerifyModel(broken, ""); err == nil {
+		t.Fatal("malformed model accepted by the embedded schema")
+	}
+}
+
 func TestVerifyModelUsesSuppliedSchema(t *testing.T) {
 	facts := "testdata/model.yaml"
 	if err := VerifyModel(facts, "schemas/model-v1.json"); err != nil {

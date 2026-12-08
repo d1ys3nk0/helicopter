@@ -13,14 +13,14 @@ go build -o /tmp/hlcr ./cmd/hlcr
 
 Validation returns 0 on success, 1 for an invalid or unreadable input, and 2 for incorrect command usage. Input errors identify the file and a YAML location or JSON Pointer.
 
-Use the focused checks when validating a model against a supplied schema or enforcing description coverage.
+Use the focused checks when validating a model against a schema or enforcing description coverage.
 
 ```sh
-/tmp/hlcr validate-model --mp model/testdata/model.yaml --schema model/schemas/model-v1.json
+/tmp/hlcr validate-model --mp model/testdata/model.yaml
 /tmp/hlcr validate-annotations --mp MODEL --ap ANNOTATIONS
 ```
 
-`validate-model` uses the specified local JSON Schema with self-contained references. `validate-annotations` checks the same facts and annotations as `validate` and requires an explicit non-blank `description` for each type, field, table, and column. Its coverage diagnostic lists every missing description by JSON Pointer. The bundled sample annotations are intentionally sparse: they support `validate` and `generate`, but do not satisfy the coverage check.
+`validate-model` checks the facts against the model schema embedded in the build and rejects a document whose `schema_version` differs from the version the build validates. The optional `--schema` validates against a supplied local JSON Schema with self-contained references instead. `validate-annotations` checks the same facts and annotations as `validate` and requires an explicit non-blank `description` for each type, field, table, and column. Its coverage diagnostic lists every missing description by JSON Pointer. The bundled sample annotations are intentionally sparse: they support `validate` and `generate`, but do not satisfy the coverage check.
 
 ## Version 1 YAML
 

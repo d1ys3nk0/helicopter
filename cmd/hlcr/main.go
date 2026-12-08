@@ -17,7 +17,7 @@ func main() {
 
 const usage = `Usage: hlcr <command>
   validate --mp MODEL --ap ANNOTATIONS
-  validate-model --mp MODEL --schema SCHEMA
+  validate-model --mp MODEL [--schema SCHEMA]
   validate-annotations --mp MODEL --ap ANNOTATIONS
   generate --mp MODEL --ap ANNOTATIONS -o HTML`
 
@@ -34,12 +34,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return validate(args[1:], stdout, stderr)
 	case "validate-model":
 		return focusedCheck{
-			command:     "validate-model",
-			flag:        "schema",
-			placeholder: "SCHEMA",
-			description: "JSON Schema file",
-			success:     "Model is valid against the supplied schema.",
-			check:       model.VerifyModel,
+			command:      "validate-model",
+			flag:         "schema",
+			placeholder:  "SCHEMA",
+			description:  "JSON Schema file (defaults to the schema embedded in this build)",
+			success:      "Model is valid against the supplied schema.",
+			pathOptional: true,
+			successFor: func(path string) string {
+				if path != "" {
+					return "Model is valid against the supplied schema."
+				}
+				if version, ok := model.SchemaVersion(); ok {
+					return fmt.Sprintf("Model is valid against the embedded model schema (version %d).", version)
+				}
+				return "Model is valid against the embedded model schema."
+			},
+			check: model.VerifyModel,
 		}.run(args[1:], stdout, stderr)
 	case "validate-annotations":
 		return focusedCheck{
@@ -60,12 +70,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // focusedCheck wires one focused validation subcommand to its model checker.
 type focusedCheck struct {
-	command     string
-	flag        string
-	placeholder string
-	description string
-	success     string
-	check       func(string, string) error
+	command      string
+	flag         string
+	placeholder  string
+	description  string
+	success      string
+	pathOptional bool
+	successFor   func(path string) string
+	check        func(string, string) error
 }
 
 func (c focusedCheck) run(args []string, stdout, stderr io.Writer) int {
@@ -74,7 +86,11 @@ func (c focusedCheck) run(args []string, stdout, stderr io.Writer) int {
 	mp := flags.String("mp", "", "model facts YAML file")
 	path := flags.String(c.flag, "", c.description)
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: hlcr "+c.command+" --mp MODEL --"+c.flag+" "+c.placeholder)
+		suffix := "--" + c.flag + " " + c.placeholder
+		if c.pathOptional {
+			suffix = "[--" + c.flag + " " + c.placeholder + "]"
+		}
+		fmt.Fprintln(stderr, "Usage: hlcr "+c.command+" --mp MODEL "+suffix)
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -83,7 +99,7 @@ func (c focusedCheck) run(args []string, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
-	if *mp == "" || *path == "" || flags.NArg() != 0 {
+	if *mp == "" || flags.NArg() != 0 || (!c.pathOptional && *path == "") {
 		flags.Usage()
 		return 2
 	}
@@ -91,7 +107,11 @@ func (c focusedCheck) run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "hlcr: %v\n", err)
 		return 1
 	}
-	fmt.Fprintln(stdout, c.success)
+	message := c.success
+	if c.successFor != nil {
+		message = c.successFor(*path)
+	}
+	fmt.Fprintln(stdout, message)
 	return 0
 }
 
