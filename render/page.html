@@ -32,6 +32,7 @@
     .row > * { overflow-wrap: anywhere; min-width: 0; }
     .row:last-child { border: 0; }
     .row .detail { grid-column: 2; }
+    .row dd { margin: 0; }
     .nested { margin: .5rem 0; }
     .nested summary { cursor: pointer; font-weight: 600; }
     .dep-neighbor { margin: .4rem 0 .8rem; }
@@ -59,15 +60,32 @@
 <main>
 {{range .Systems}}
 {{$sid := .ID}}
-<section class="system" data-system="{{$sid}}">
+{{$default := .DefaultTab}}
+<section class="system" data-system="{{$sid}}" data-default-tab="{{$default}}">
   <h2>{{.Title}}</h2><p>{{.Description}}</p>
   <nav aria-label="Review sections">
     <div role="tablist">
-      <button type="button" role="tab" id="tab-{{$sid}}-overview" data-tab="overview" aria-controls="panel-{{$sid}}-overview" aria-selected="true" tabindex="0">Module links</button>
-      {{range .Modules}}<button type="button" role="tab" id="tab-{{$sid}}-{{.ID}}" data-tab="{{.ID}}" aria-controls="panel-{{$sid}}-{{.ID}}" aria-selected="false" tabindex="-1">{{.ID}}</button>{{end}}
+      {{range .DomainViews}}
+      <button type="button" role="tab" id="{{.Anchor}}" data-context="{{.Anchor}}" data-tab="{{.Anchor}}" aria-controls="panel-{{.Anchor}}" aria-selected="{{eq .Anchor $default}}" tabindex="{{if eq .Anchor $default}}0{{else}}-1{{end}}">{{.Title}}</button>
+      {{end}}
+      <button type="button" role="tab" id="tab-{{$sid}}-overview" data-tab="overview" aria-controls="panel-{{$sid}}-overview" aria-selected="{{eq $default "overview"}}" tabindex="{{if eq $default "overview"}}0{{else}}-1{{end}}">Module links</button>
+      {{range .Modules}}<button type="button" role="tab" id="tab-{{$sid}}-{{.ID}}" data-context="module/{{$sid}}/{{.ID}}" data-tab="{{.ID}}" aria-controls="panel-{{$sid}}-{{.ID}}" aria-selected="false" tabindex="-1">{{.ID}}</button>{{end}}
     </div>
   </nav>
-  <div role="tabpanel" id="panel-{{$sid}}-overview" data-panel="overview" aria-label="Module links">
+  {{range .DomainViews}}
+  <div role="tabpanel" id="panel-{{.Anchor}}" data-panel="{{.Anchor}}" aria-labelledby="{{.Anchor}}"{{if ne .Anchor $default}} hidden{{end}}>
+    {{if .Description}}<p class="module-desc">{{.Description}}</p>{{end}}
+    {{if .Domain.SVG}}
+    <div class="graph-controls">
+      <button type="button" data-zoom-reset>Reset zoom</button>
+      <button type="button" data-fit>Fit to screen</button>
+      <p class="legend">? = unknown cardinality. Open an object or relationship for details.</p>
+    </div>
+    <div class="graph" tabindex="0" role="region" aria-label="Scrollable diagram">{{.Domain.SVG}}</div>
+    {{else}}<p class="hint">No domain types are selected for this view.</p>{{end}}
+  </div>
+  {{end}}
+  <div role="tabpanel" id="panel-{{$sid}}-overview" data-panel="overview" aria-label="Module links"{{if ne $default "overview"}} hidden{{end}}>
     <p class="hint">Each node is a module: click a node to see all of its dependencies. Arrows show which module depends on which, and the number on an arrow is how many links connect the pair of modules.</p>
     {{if .Overview.SVG}}
     <div class="graph-controls">
@@ -90,7 +108,7 @@
         <button type="button" data-fit>Fit to screen</button>
         {{if .Domain.HasForeign}}<button type="button" data-foreign-toggle aria-pressed="false">Show foreign modules</button>
         {{end}}
-        <p class="legend">? = unknown cardinality. Dashed boxes are objects from another module (hidden by default). Click an object to open its description.</p>
+        <p class="legend">? = unknown cardinality. Dashed boxes are objects from another module (hidden by default). Open an object or relationship for details.</p>
       </div>
       <div class="graph" tabindex="0" role="region" aria-label="Scrollable diagram">{{.Domain.SVG}}</div>
       {{else}}<p class="hint">No domain entities are recorded for this module.</p>{{end}}
@@ -120,6 +138,7 @@
   </div>
 </div>
 {{range .Systems}}
+{{$sid := .ID}}
 {{range .ModuleDeps}}
 <template data-module-deps="{{.ID}}">
   <div class="m-head">
@@ -140,15 +159,20 @@
 </template>
 {{end}}
 {{range .Modals}}
-<template data-modal="{{.ID}}" data-module="{{.Module}}" data-ref="{{.Ref}}">
+<template data-modal="{{.ID}}" data-system="{{$sid}}" data-module="{{.Module}}" data-ref="{{.Ref}}">
   <div class="m-head">
     <h2 id="modal-name">{{.Name}}</h2>
     <p class="m-sub"><span class="kind">{{.Kind}}</span>{{if .Module}} · owner module: <a href="#tab-{{.Module}}">{{.Module}}</a>{{end}}</p>
-    <p class="ref">{{.Ref}}</p>
+    {{if .Ref}}<p class="ref">{{.Ref}}</p>{{end}}
   </div>
   {{if .Title}}<p class="m-title">{{.Title}}</p>{{end}}
   {{if .Description}}<p>{{.Description}}</p>{{end}}
   {{if .Evidence}}<p class="evidence">Source: {{.Evidence}}</p>{{end}}
+  {{if .Endpoints}}
+  <dl aria-label="Relationship endpoints">
+    {{range .Endpoints}}<div class="row"><dt><strong>{{.Side}}</strong></dt><dd><a class="ref" href="#{{.Target}}" data-context-link>{{.Ref}}</a>{{if .Count}} · Cardinality {{if eq .Count "?"}}unknown (?){{else}}{{.Count}}{{end}}{{end}}</dd></div>{{end}}
+  </dl>
+  {{end}}
   {{template "rows" .Rows}}
   {{range .Sections}}
   <details class="nested"{{if eq .Name "Relations"}} open{{end}}><summary>{{.Name}} ({{len .Rows}})</summary>{{template "rows" .Rows}}</details>
@@ -181,7 +205,7 @@
   // Every object and module dependency list lives in a template keyed by its deep-link id.
   const templates = new Map();
   for (const tpl of document.querySelectorAll('template[data-modal]')) {
-    templates.set(tpl.dataset.modal, { tpl, type: 'modal', module: tpl.dataset.module || '', ref: tpl.dataset.ref });
+    templates.set(tpl.dataset.modal, { tpl, type: 'modal', system: tpl.dataset.system, module: tpl.dataset.module, ref: tpl.dataset.ref });
   }
   for (const tpl of document.querySelectorAll('template[data-module-deps]')) {
     templates.set(tpl.dataset.moduleDeps, { tpl, type: 'deps' });
@@ -203,6 +227,7 @@
     if (!refPattern) return;
     const pattern = new RegExp(refPattern, 'g');
     for (const span of container.querySelectorAll('.row span, .detail, dd')) {
+      if (span.querySelector('a')) continue;
       const value = span.textContent;
       const contents = document.createDocumentFragment();
       let position = 0;
@@ -227,10 +252,7 @@
       root,
       tabs: [...root.querySelectorAll('[role=tab]')],
       panels: [...root.querySelectorAll('[role=tabpanel]')],
-      current: 'overview',
       select(name) {
-        if (!this.panels.some(panel => panel.dataset.panel === name)) name = 'overview';
-        this.current = name;
         selected = state;
         for (const tab of this.tabs) {
           const active = tab.dataset.tab === name;
@@ -246,6 +268,7 @@
     return state;
   });
   let selected = systems[0];
+  const contexts = new Map();
 
   function focusableLinks(scope) {
     for (const link of scope.querySelectorAll('svg a')) {
@@ -255,6 +278,7 @@
 
   for (const state of systems) {
     for (const tab of state.tabs) {
+      if (tab.dataset.context) contexts.set(tab.dataset.context, { state, tab });
       tab.addEventListener('click', () => { closeModal(); navigate(hashForTab(tab)); });
       tab.addEventListener('keydown', event => {
         const index = state.tabs.indexOf(tab);
@@ -269,18 +293,23 @@
         state.tabs[next].click();
       });
     }
-    state.select('overview');
+    state.select(state.root.dataset.defaultTab);
   }
 
   function hashForTab(tab) {
-    return tab.dataset.tab === 'overview' ? '#overview' : '#tab-' + tab.dataset.tab;
+    return tab.dataset.context ? '#' + tab.dataset.context : '#overview';
   }
 
   let lastFocus = null;
-  function openModal(entry) {
+  function openModal(entry, context) {
     if (backdrop.hidden) lastFocus = document.activeElement;
     modalBody.replaceChildren(entry.tpl.content.cloneNode(true));
     linkify(modalBody);
+    if (context) {
+      for (const link of modalBody.querySelectorAll('[data-context-link]')) {
+        link.setAttribute('href', '#' + context + '/' + link.getAttribute('href').slice(1));
+      }
+    }
     backdrop.hidden = false;
     closeBtn.focus();
   }
@@ -288,7 +317,9 @@
     if (backdrop.hidden) return;
     backdrop.hidden = true;
     modalBody.replaceChildren();
-    if (lastFocus && lastFocus.isConnected) lastFocus.focus();
+    const activeTab = selected.tabs.find(tab => tab.getAttribute('aria-selected') === 'true');
+    if (lastFocus && lastFocus !== document.body && lastFocus.isConnected && !lastFocus.closest('[hidden]')) lastFocus.focus();
+    else activeTab?.focus();
     lastFocus = null;
   }
   closeBtn.addEventListener('click', () => {
@@ -328,9 +359,10 @@
     if (!link) return;
     const fragment = link.getAttribute('href') || link.getAttribute('xlink:href');
     if (!fragment || !fragment.startsWith('#')) return;
-    const target = decodeURIComponent(fragment.slice(1));
-    if (!templates.has(target) && !isTabAnchor(target)) return;
+    const target = fragmentName(fragment);
+    if (!templates.has(target) && !isTabAnchor(target) && !contexts.has(target) && !scopedTarget(target)) return;
     event.preventDefault();
+    if (backdrop.hidden && link.closest('svg')) link.focus();
     navigate(fragment);
   });
 
@@ -345,17 +377,43 @@
     else location.hash = fragment;
   }
 
+  function fragmentName(fragment) {
+    try { return decodeURIComponent(fragment.slice(1)); }
+    catch { return fragment.slice(1); }
+  }
+
+  function scopedTarget(hash) {
+    const cut = hash.lastIndexOf('/');
+    const context = hash.slice(0, cut);
+    const scope = contexts.get(context);
+    const entry = templates.get(hash.slice(cut + 1));
+    if (scope && entry?.system === scope.state.root.dataset.system) return { ...scope, entry, context };
+  }
+
   function applyHash() {
-    const hash = decodeURIComponent(location.hash.slice(1));
+    const hash = fragmentName(location.hash);
     if (!hash || hash === 'overview') {
+      for (const state of systems) state.select(hash ? 'overview' : state.root.dataset.defaultTab);
+      selected = systems[0];
       closeModal();
-      for (const state of systems) state.select('overview');
+      return;
+    }
+    const scoped = scopedTarget(hash);
+    if (scoped) {
+      scoped.state.select(scoped.tab.dataset.tab);
+      openModal(scoped.entry, scoped.context);
+      return;
+    }
+    const scope = contexts.get(hash);
+    if (scope) {
+      scope.state.select(scope.tab.dataset.tab);
+      closeModal();
       return;
     }
     const entry = templates.get(hash);
     if (entry) {
       if (entry.type === 'modal' && entry.module) {
-        const state = systems.find(item => item.tabs.some(tab => tab.dataset.tab === entry.module));
+        const state = systems.find(item => item.root.dataset.system === entry.system);
         if (state) state.select(entry.module);
       }
       openModal(entry);

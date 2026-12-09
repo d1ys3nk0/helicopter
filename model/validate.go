@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 func (i *Input) validate() error {
@@ -77,6 +78,42 @@ func (s *System) validate(root string) error {
 	for _, id := range keys(s.DomainRelations) {
 		if err := s.validateDomainRelation(pointer(root+"/domain_relations", id), s.DomainRelations[id]); err != nil {
 			return err
+		}
+	}
+	for _, id := range keys(s.DomainViews) {
+		if err := s.validateDomainView(pointer(root+"/domain_views", id), s.DomainViews[id]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *System) validateDomainView(p string, view DomainView) error {
+	if strings.TrimSpace(view.Title) == "" {
+		return invalid(p+"/title", "expected a nonblank title")
+	}
+	for _, ref := range keys(view.Nodes) {
+		child := pointer(p+"/nodes", ref)
+		if err := require(s.Types, child, ref, "type"); err != nil {
+			return err
+		}
+		label := view.Nodes[ref]
+		if strings.TrimSpace(label) == "" || strings.ContainsFunc(label, func(r rune) bool {
+			return unicode.IsControl(r) && !unicode.IsSpace(r)
+		}) {
+			return invalid(child, "expected a nonblank display label with printable text")
+		}
+	}
+	for i, name := range view.Relations {
+		child := pointer(p+"/relations", strconv.Itoa(i))
+		if err := require(s.DomainRelations, child, name, "domain relation"); err != nil {
+			return err
+		}
+		relation := s.DomainRelations[name]
+		for _, ref := range []string{relation.From.Type, relation.To.Type} {
+			if _, selected := view.Nodes[ref]; !selected {
+				return invalid(child, "domain relation %q requires endpoint %q in nodes", name, ref)
+			}
 		}
 	}
 	return nil

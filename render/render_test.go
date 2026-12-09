@@ -140,6 +140,10 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 	}
 	facts = []byte(strings.Replace(string(facts), "          shipping.shipments:\n", "          warehouse.shelves:\n            owner: inventory\n            evidence: {source: service, path: migrations/V001.sql, line: 1}\n            columns:\n              id: {type: uuid, nullable: false}\n          shipping.shipments:\n", 1))
 	facts = []byte(strings.Replace(string(facts), "      inventory:\n", "      inventory:\n        description: Inventory module description.\n", 1))
+	legacy, _, _ := strings.Cut(string(facts), "    domain_views:\n")
+	_, afterViews, _ := strings.Cut(string(facts), "    relations:\n")
+	facts = []byte(legacy + "    relations:\n" + afterViews)
+	facts = []byte(strings.Replace(string(facts), "        label: Receives shipments\n        label_direction: to_from\n        description: A part can appear in several shipments.\n", "", 1))
 	mp := filepath.Join(dir, "model.yaml")
 	if err := os.WriteFile(mp, facts, 0600); err != nil {
 		t.Fatal(err)
@@ -155,7 +159,7 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 	}
 	html := string(b)
 	// The first tab is the module overview; module tabs use the exact YAML keys.
-	for _, want := range []string{">Module links</button>", `data-tab="inventory" aria-controls="panel-workshop-inventory" aria-selected="false" tabindex="-1">inventory</button>`, `data-tab="dispatch" aria-controls="panel-workshop-dispatch" aria-selected="false" tabindex="-1">dispatch</button>`, "Inventory module description."} {
+	for _, want := range []string{`aria-selected="true" tabindex="0">Module links</button>`, `data-tab="inventory" aria-controls="panel-workshop-inventory" aria-selected="false" tabindex="-1">inventory</button>`, `data-tab="dispatch" aria-controls="panel-workshop-dispatch" aria-selected="false" tabindex="-1">dispatch</button>`, "Inventory module description."} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -217,8 +221,8 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	domain, _, domainForeign := diagramDOT("workshop", "inventory", domainView, system.Systems["workshop"])
-	database, _, databaseForeign := diagramDOT("workshop", "inventory", databaseView, system.Systems["workshop"])
+	domain, _, domainForeign := diagramDOT("workshop", system.Systems["workshop"], diagramSpec{name: "inventory", kind: domainView})
+	database, _, databaseForeign := diagramDOT("workshop", system.Systems["workshop"], diagramSpec{name: "inventory", kind: databaseView})
 	if !domainForeign || !databaseForeign {
 		t.Errorf("diagrams with foreign entities not flagged: domain=%t database=%t", domainForeign, databaseForeign)
 	}
@@ -257,6 +261,116 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 	}
 }
 
+func TestCuratedDomainViewsAndRelationshipDetails(t *testing.T) {
+	if _, err := exec.LookPath("dot"); err != nil {
+		t.Skip("Graphviz unavailable")
+	}
+	facts, err := os.ReadFile("../model/testdata/model.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := strings.NewReplacer(
+		"        label: Receives shipments", `        label: 'Receives "shipments" <script>alert(81)</script> \N'`,
+		"        description: A part can appear in several shipments.", "        description: 'Cites <img src=x onerror=alert(82)> as text.'",
+		"        to: {type: inventory/Part, cardinality: '0..1'}", "        to: {type: inventory/Part, cardinality: '0..1'}\n        via: dispatch/ShipmentPartLink",
+		"    domain_views:\n", "    domain_views:\n      summary:\n        title: Summary\n        nodes: {inventory/Shelf: Stored shelf}\n        relations: []\n",
+		"        relations: [shipment_owner_part]\n", "        relations: [shipment_owner_part, shipment_tracking]\n",
+		"    domain_relations:\n", "    domain_relations:\n      shipment_tracking:\n        kind: association\n        from: {type: dispatch/Shipment, cardinality: '1..*'}\n        to: {type: inventory/Part, cardinality: '?'}\n        evidence: {source: service, path: app/Shipment.java, line: 9}\n",
+		"          shipping.shipments:\n", "            unique_keys:\n              part_key: {columns: [id, code]}\n          shipping.shipments:\n",
+		"              part_id: {type: uuid, nullable: true, description: The selected part.}\n", "              part_id: {type: uuid, nullable: false, description: The selected part.}\n              part_code: {type: text, nullable: false}\n",
+		"                columns: [part_id]", "                columns: [part_id, part_code]",
+		"                target_columns: [id]", "                target_columns: [id, code]",
+	).Replace(string(facts))
+	_, body, _ := strings.Cut(content, "  workshop:\n")
+	content += "  warehouse:\n" + body
+	dir := t.TempDir()
+	mp := filepath.Join(dir, "model.yaml")
+	out := filepath.Join(dir, "output.html")
+	if err := os.WriteFile(mp, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Generate(mp, out); err != nil {
+		t.Fatal(err)
+	}
+	report, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(report)
+	for _, want := range []string{
+		`id="view/workshop/fulfillment"`, `id="view/warehouse/fulfillment"`,
+		`aria-selected="true" tabindex="0">Fulfillment lifecycle</button>`,
+		`aria-selected="false" tabindex="-1">Summary</button>`,
+		"How parts and shipments are connected.", "Stock part", "Recorded shipment", "Stored shelf",
+		`inventory/Part&#45;&gt;dispatch/Shipment`, `dispatch/Shipment&#45;&gt;inventory/Part`,
+		`xlink:href="#view/workshop/fulfillment/`, `xlink:href="#view/warehouse/fulfillment/`,
+		`&lt;script&gt;alert(81)&lt;/script&gt; \N`, "&lt;img src=x onerror=alert(82)&gt;",
+		"dispatch/Shipment.partId</a> · Cardinality 0..*", "inventory/Part</a> · Cardinality 0..1",
+		"Intermediate type", "dispatch/ShipmentPartLink", "service@42c74b1:app/Shipment.java:9",
+		">?</text>", `>0..*</text>`, `>0..1</text>`, `>1..*</text>`, `>1</text>`,
+		"part_id → id</text>\n<text", ">part_code → code</text>",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"<script>alert(81)</script>", "<img src=x onerror=alert(82)>"} {
+		if strings.Contains(html, unwanted) {
+			t.Errorf("authored text became markup: %q", unwanted)
+		}
+	}
+	input, err := model.Load(mp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := input.Systems["workshop"]
+	view := s.DomainViews["fulfillment"]
+	domain, _, foreign := diagramDOT("workshop", s, diagramSpec{name: "fulfillment", kind: domainView, curated: &view})
+	if foreign || strings.Contains(domain, `"dispatch/ShipmentPartLink" [`) {
+		t.Errorf("curated view added or marked nodes beyond its selection:\n%s", domain)
+	}
+	database, _, _ := diagramDOT("workshop", s, diagramSpec{name: "dispatch", kind: databaseView})
+	for _, check := range []struct{ dot, endpoints, cardinalities string }{
+		{domain, `"inventory/Part" -> "dispatch/Shipment"`, `dir=both, arrowtail=teeodot, arrowhead=crowodot, taillabel="0..1", headlabel="0..*"`},
+		{domain, `"dispatch/Shipment" -> "inventory/Part"`, `dir=both, arrowtail=crowtee, arrowhead=none, taillabel="1..*", headlabel="?"`},
+		{database, `"db/shipping.shipments" -> "db/warehouse.parts"`, `dir=both, arrowtail=crowodot, arrowhead=teetee, taillabel="0..*", headlabel="1"`},
+	} {
+		matched := false
+		for line := range strings.SplitSeq(check.dot, "\n") {
+			matched = matched || strings.HasPrefix(line, check.endpoints+" [") && strings.Contains(line, check.cardinalities)
+		}
+		if !matched {
+			t.Errorf("missing endpoint markers for %s (%s)", check.endpoints, check.cardinalities)
+		}
+	}
+}
+
+func TestDiagramLayoutDirections(t *testing.T) {
+	input, err := model.Load("../model/testdata/model.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := input.Systems["workshop"]
+	view := s.DomainViews["fulfillment"]
+	for _, check := range []struct {
+		name string
+		spec diagramSpec
+		want string
+	}{
+		{"curated domain", diagramSpec{name: "fulfillment", kind: domainView, curated: &view}, "TB"},
+		{"module domain", diagramSpec{name: "dispatch", kind: domainView}, "LR"},
+		{"module ERD", diagramSpec{name: "dispatch", kind: databaseView}, "LR"},
+	} {
+		t.Run(check.name, func(t *testing.T) {
+			dot, _, _ := diagramDOT("workshop", s, check.spec)
+			header, _, _ := strings.Cut(dot, "\n")
+			if !strings.Contains(header, "rankdir="+check.want+",") {
+				t.Errorf("DOT graph header = %q, want rankdir=%s", header, check.want)
+			}
+		})
+	}
+}
+
 func TestModuleOverviewGraph(t *testing.T) {
 	input, err := model.Load("../model/testdata/model.yaml")
 	if err != nil {
@@ -266,6 +380,10 @@ func TestModuleOverviewGraph(t *testing.T) {
 	links := crossModuleLinks(s)
 	counts := moduleCounts(links)
 	dot := moduleGraphDOT("workshop", s, links, counts)
+	header, _, _ := strings.Cut(dot, "\n")
+	if !strings.Contains(header, "rankdir=LR,") {
+		t.Errorf("DOT graph header = %q, want rankdir=LR", header)
+	}
 	// Every module is a plain node named after the module, even one without
 	// cross-module links; the node deep link opens its dependency modal.
 	for _, module := range keys(s.Modules) {

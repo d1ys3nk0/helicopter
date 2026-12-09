@@ -18,14 +18,26 @@ const (
 	databaseView = "database"
 )
 
-func diagram(sid, module, view string, s *model.System) (graph, error) {
-	out := graph{Module: module, View: view}
-	dot, hasNodes, hasForeign := diagramDOT(sid, module, view, s)
+type diagramSpec struct {
+	name, kind string
+	curated    *model.DomainView
+}
+
+func (d diagramSpec) context(sid string) string {
+	if d.curated != nil {
+		return "view/" + sid + "/" + d.name
+	}
+	return "module/" + sid + "/" + d.name
+}
+
+func diagram(sid string, s *model.System, spec diagramSpec) (graph, error) {
+	out := graph{Module: spec.name, View: spec.kind}
+	dot, hasNodes, hasForeign := diagramDOT(sid, s, spec)
 	out.HasForeign = hasForeign
 	if !hasNodes {
 		return out, nil
 	}
-	svg, err := runDot(sid, module, view, dot)
+	svg, err := runDot(sid, spec.name, spec.kind, dot)
 	if err != nil {
 		return out, err
 	}
@@ -351,24 +363,38 @@ func categoryIndex(category string) int {
 	return slices.Index(categoryOrder, category)
 }
 
-// diagramDOT renders one module diagram. It reports whether the graph has
-// nodes and whether any node or edge belongs to another module; foreign
-// nodes and edges touching them carry markers the review page hides by default.
-func diagramDOT(sid, module, view string, s *model.System) (string, bool, bool) {
+// diagramDOT renders a module diagram or a curated domain view. Only module
+// diagrams mark foreign nodes and edges for the page's visibility toggle.
+func diagramDOT(sid string, s *model.System, spec diagramSpec) (string, bool, bool) {
 	var b strings.Builder
 	hasForeign := false
+	module, view := spec.name, spec.kind
 	graphID := id(sid, module, view)
-	fmt.Fprintf(&b, "digraph G { graph [id=%q, rankdir=LR, bgcolor=transparent, nodesep=0.28, ranksep=0.75];\n", graphID)
+	rankdir := "LR"
+	if spec.curated != nil {
+		graphID = id(sid, "domain-view", spec.name)
+		rankdir = "TB"
+	}
+	fmt.Fprintf(&b, "digraph G { graph [id=%q, rankdir=%s, bgcolor=transparent, nodesep=0.28, ranksep=0.75];\n", graphID, rankdir)
 	b.WriteString("node [shape=box, style=filled, fillcolor=\"#f0f7fa\", color=\"#7895a5\", fontcolor=\"#203c4d\", fontname=\"Helvetica\", fontsize=10, margin=\"0.18,0.12\"];\n")
 	b.WriteString("edge [fontname=\"Helvetica\", fontsize=9, labeldistance=1.7, color=\"#476a81\", fontcolor=\"#203c4d\", arrowsize=0.65];\n")
 	nodes := make(map[string]bool)
-	if view == domainView {
+	selectedRelations := make(map[string]bool)
+	switch {
+	case spec.curated != nil:
+		for ref := range spec.curated.Nodes {
+			nodes[ref] = true
+		}
+		for _, name := range spec.curated.Relations {
+			selectedRelations[name] = true
+		}
+	case view == domainView:
 		for name, typ := range s.Modules[module].Types {
 			if typ.AggregateRoot != nil || typ.Kind == "entity" || typ.Kind == "link_record" {
 				nodes[module+"/"+name] = true
 			}
 		}
-	} else {
+	default:
 		for ref, table := range s.Tables {
 			if table.Owner == module {
 				nodes[ref] = true
@@ -383,37 +409,26 @@ func diagramDOT(sid, module, view string, s *model.System) (string, bool, bool) 
 		}
 		fromOwner, toOwner := owner(s, e.From), owner(s, e.To)
 		viaOwner, _, _ := strings.Cut(e.Via, "/")
-		if fromOwner != module && toOwner != module && viaOwner != module {
+		switch {
+		case spec.curated != nil:
+			if !selectedRelations[e.Name] {
+				continue
+			}
+		case fromOwner != module && toOwner != module && viaOwner != module:
 			continue
 		}
-		from, to := e.From.Ref(), e.To.Ref()
-		nodes[from], nodes[to] = true, true
-		if e.Via != "" && viaOwner == module {
-			nodes[e.Via] = true
-		}
-		label := strings.ReplaceAll(e.Kind, "_", " ")
-		attributes := ""
-		switch {
-		case physical:
-			var pairs []string
-			for i, column := range e.SourceColumns {
-				pairs = append(pairs, column+" → "+e.TargetColumns[i])
+		if spec.curated == nil {
+			nodes[e.From.Ref()], nodes[e.To.Ref()] = true, true
+			if e.Via != "" && viaOwner == module {
+				nodes[e.Via] = true
 			}
-			label = strings.Join(pairs, "\n")
-		case e.Kind == "many_to_many" || e.Kind == "association":
-			attributes = ", arrowhead=none"
 		}
-		if fromOwner != module || toOwner != module {
+		attributes := ""
+		if spec.curated == nil && (fromOwner != module || toOwner != module) {
 			attributes += `, class="foreign_edge"`
 			hasForeign = true
 		}
-		if e.Via != "" {
-			_, short, _ := strings.Cut(e.Via, "/")
-			label += "\nvia " + typeName(short)
-		}
-		fmt.Fprintf(&b, "%s -> %s [id=%q, label=%s, taillabel=%q, headlabel=%q, tooltip=%s%s];\n",
-			dotText(from), dotText(to), id(graphID, e.ID), dotText(label), e.SourceCardinality, e.TargetCardinality,
-			dotText(e.Kind+" · "+e.Name), attributes)
+		writeDiagramEdge(&b, sid, spec.context(sid), graphID, e, attributes)
 	}
 	for _, ref := range keys(nodes) {
 		var kind, label, nodeOwner string
@@ -426,7 +441,9 @@ func diagramDOT(sid, module, view string, s *model.System) (string, bool, bool) 
 			label, nodeOwner = domainLabel(s, ref)
 		}
 		attributes := ""
-		if nodeOwner != module {
+		if spec.curated != nil {
+			label = spec.curated.Nodes[ref]
+		} else if nodeOwner != module {
 			label = "[" + nodeOwner + "] " + label
 			attributes = `, style="filled,dashed", fillcolor="#f5f6f7", class="foreign_node"`
 			hasForeign = true
@@ -436,6 +453,64 @@ func diagramDOT(sid, module, view string, s *model.System) (string, bool, bool) 
 	}
 	b.WriteString("}\n")
 	return b.String(), len(nodes) > 0, hasForeign
+}
+
+func writeDiagramEdge(b *strings.Builder, sid, context, graphID string, e model.Edge, attributes string) {
+	label, tooltip := domainEdgeLabel(e), e.Kind+" · "+e.Name
+	if e.Kind == "physical_fk" {
+		label = strings.Join(foreignKeyPairs(e), "\n")
+	} else {
+		e = displayEdge(e)
+		tooltip = "Open relationship: " + label + " · " + endpoint(e.From) + " → " + endpoint(e.To)
+		attributes += fmt.Sprintf(", URL=%q", "#"+context+"/"+edgeCardID(sid, e))
+		if e.Via != "" {
+			_, short, _ := strings.Cut(e.Via, "/")
+			label += "\nvia " + typeName(short)
+		}
+	}
+	fmt.Fprintf(b, "%s -> %s [id=%q, label=%s, dir=both, arrowtail=%s, arrowhead=%s, taillabel=%q, headlabel=%q, tooltip=%s%s];\n",
+		dotText(e.From.Ref()), dotText(e.To.Ref()), id(graphID, e.ID), dotText(label),
+		cardinalityMarker(e.SourceCardinality), cardinalityMarker(e.TargetCardinality),
+		e.SourceCardinality, e.TargetCardinality, dotText(tooltip), attributes)
+}
+
+func foreignKeyPairs(e model.Edge) []string {
+	pairs := make([]string, len(e.SourceColumns))
+	for i, column := range e.SourceColumns {
+		pairs[i] = column + " → " + e.TargetColumns[i]
+	}
+	return pairs
+}
+
+// Graphviz draws the first component closest to the endpoint.
+func cardinalityMarker(count string) string {
+	switch count {
+	case "1":
+		return "teetee"
+	case "0..1":
+		return "teeodot"
+	case "0..*":
+		return "crowodot"
+	case "1..*":
+		return "crowtee"
+	default: // Unknown cardinality is displayed as a question mark.
+		return "none"
+	}
+}
+
+func domainEdgeLabel(e model.Edge) string {
+	if strings.TrimSpace(e.Label) != "" {
+		return e.Label
+	}
+	return strings.ReplaceAll(e.Kind, "_", " ")
+}
+
+func displayEdge(e model.Edge) model.Edge {
+	if e.LabelDirection == "to_from" {
+		e.From, e.To = e.To, e.From
+		e.SourceCardinality, e.TargetCardinality = e.TargetCardinality, e.SourceCardinality
+	}
+	return e
 }
 
 func domainLabel(s *model.System, ref string) (string, string) {

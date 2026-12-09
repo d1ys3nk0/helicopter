@@ -36,6 +36,15 @@ func TestLoad(t *testing.T) {
 	if domainEdge.Kind != "belongs_to" || domainEdge.From.Field != "partId" || domainEdge.TargetCardinality != "0..1" {
 		t.Fatalf("expected a separate domain edge, got %+v", domainEdge)
 	}
+	if domainEdge.Label != "Receives shipments" || domainEdge.LabelDirection != "to_from" ||
+		domainEdge.Description != "A part can appear in several shipments." {
+		t.Fatalf("expected presentation metadata on the fact-directed edge, got %+v", domainEdge)
+	}
+	view := system.DomainViews["fulfillment"]
+	if view.Title != "Fulfillment lifecycle" || view.Nodes["dispatch/Shipment"] != "Recorded shipment" ||
+		len(view.Relations) != 1 || view.Relations[0] != "shipment_owner_part" {
+		t.Fatalf("unexpected named view: %+v", view)
+	}
 }
 
 func TestInvalidInput(t *testing.T) {
@@ -59,6 +68,15 @@ func TestInvalidInput(t *testing.T) {
 		{"bad via", "kind: belongs_to", "kind: belongs_to\n        via: dispatch/Missing", "/domain_relations/shipment_owner_part/via"},
 		{"belongs to many", "cardinality: '0..1'", "cardinality: '0..*'", "/domain_relations/shipment_owner_part/to/cardinality"},
 		{"mixed many to many", "kind: belongs_to", "kind: many_to_many", "/domain_relations/shipment_owner_part"},
+		{"bad label direction", "label_direction: to_from", "label_direction: reverse", "/label_direction"},
+		{"bad edge label", "label: Receives shipments", "label: [Receives shipments]", "/label"},
+		{"bad node label", "dispatch/Shipment: Recorded shipment", "dispatch/Shipment: [Recorded shipment]", "/nodes"},
+		{"blank node label", "dispatch/Shipment: Recorded shipment", "dispatch/Shipment: '   '", "/nodes"},
+		{"unknown view type", "dispatch/Shipment: Recorded shipment", "dispatch/Missing: Recorded shipment", "/nodes/dispatch~1Missing"},
+		{"missing view endpoint", "          dispatch/Shipment: Recorded shipment\n", "", "/relations/0"},
+		{"unknown view relation", "relations: [shipment_owner_part]", "relations: [shipment_part]", "/relations/0"},
+		{"control in node label", "dispatch/Shipment: Recorded shipment", `dispatch/Shipment: "Recorded\x01shipment"`, "/nodes"},
+		{"duplicate view relation", "relations: [shipment_owner_part]", "relations: [shipment_owner_part, shipment_owner_part]", "/relations"},
 		{"wrong prose type", "title: Workshop", "title: true", "/title"},
 		{"nested prose wrapper", "title: Workshop", "prose: {title: Workshop}", "prose"},
 		{"unknown prose location", "revision: 42c74b1", "revision: 42c74b1\n        description: Unknown", "description"},

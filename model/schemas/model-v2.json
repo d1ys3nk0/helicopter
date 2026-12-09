@@ -524,10 +524,32 @@
       "required": ["kind", "from", "to", "evidence"],
       "properties": {
         "kind": {"enum": ["belongs_to", "association", "many_to_many"]},
+        "label": {"type": "string"},
+        "label_direction": {"enum": ["from_to", "to_from"], "default": "from_to"},
+        "description": {"type": "string"},
         "from": {"$ref": "#/$defs/domain_endpoint"},
         "to": {"$ref": "#/$defs/domain_endpoint"},
         "via": {"$ref": "#/$defs/type_ref"},
         "evidence": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "domain_view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "nodes", "relations"],
+      "properties": {
+        "title": {"type": "string", "pattern": "\\S"},
+        "description": {"type": "string"},
+        "nodes": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/type_ref"},
+          "additionalProperties": {"type": "string", "pattern": "\\S"}
+        },
+        "relations": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/id"},
+          "uniqueItems": true
+        }
       }
     },
     "endpoint": {
@@ -812,6 +834,11 @@
           "type": "object",
           "propertyNames": {"$ref": "#/$defs/id"},
           "additionalProperties": {"$ref": "#/$defs/domain_relation"}
+        },
+        "domain_views": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/id"},
+          "additionalProperties": {"$ref": "#/$defs/domain_view"}
         },
         "operations": {
           "type": "object",

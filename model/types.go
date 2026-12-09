@@ -14,6 +14,7 @@ type System struct {
 	Relations       map[string]Relation       `json:"relations"`
 	Operations      map[string]Operation      `json:"operations"`
 	DomainRelations map[string]DomainRelation `json:"domain_relations"`
+	DomainViews     map[string]DomainView     `json:"domain_views"`
 
 	Types  map[string]Type  `json:"-"`
 	Tables map[string]Table `json:"-"`
@@ -144,11 +145,20 @@ func (e DomainEndpoint) endpoint() Endpoint {
 }
 
 type DomainRelation struct {
-	Kind     string         `json:"kind"`
-	From     DomainEndpoint `json:"from"`
-	To       DomainEndpoint `json:"to"`
-	Via      string         `json:"via"`
-	Evidence Evidence       `json:"evidence"`
+	Label          string         `json:"label"`
+	LabelDirection string         `json:"label_direction"`
+	Description    string         `json:"description"`
+	Kind           string         `json:"kind"`
+	From           DomainEndpoint `json:"from"`
+	To             DomainEndpoint `json:"to"`
+	Via            string         `json:"via"`
+	Evidence       Evidence       `json:"evidence"`
+}
+
+type DomainView struct {
+	Prose
+	Nodes     map[string]string `json:"nodes"`
+	Relations []string          `json:"relations"`
 }
 
 type Endpoint struct {
@@ -207,6 +217,9 @@ type Edge struct {
 	SourceCardinality string
 	TargetCardinality string
 	Via               string
+	Label             string
+	LabelDirection    string
+	Description       string
 }
 
 type Join struct {

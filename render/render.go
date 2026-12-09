@@ -29,7 +29,9 @@ type card struct {
 	Rows                                                      []row
 	Sections                                                  []section
 	Mappings                                                  []mappingLink
+	Endpoints                                                 []relationshipEndpoint
 }
+type relationshipEndpoint struct{ Side, Target, Ref, Count string }
 type section struct {
 	Name string
 	Rows []row
@@ -40,14 +42,20 @@ type graph struct {
 	SVG          template.HTML
 }
 type moduleTab struct {
-	ID, Title, Description, Anchor string
-	Domain, Schema                 graph
+	ID, Title, Description string
+	Domain, Schema         graph
+}
+type domainTab struct {
+	Anchor, Title, Description string
+	Domain                     graph
 }
 type system struct {
 	ID, Title, Description string
+	DefaultTab             string
 	Overview               graph
 	ModuleDeps             []moduleDeps
 	Modules                []moduleTab
+	DomainViews            []domainTab
 	Modals                 []card
 }
 type page struct{ Systems []system }
@@ -178,7 +186,7 @@ func build(input *model.Input) (page, error) {
 	var p page
 	for _, sid := range keys(input.Systems) {
 		s := input.Systems[sid]
-		v := system{ID: sid, Title: s.Title, Description: s.Description}
+		v := system{ID: sid, Title: s.Title, Description: s.Description, DefaultTab: "overview"}
 		if v.Title == "" {
 			v.Title = sid
 		}
@@ -187,16 +195,33 @@ func build(input *model.Input) (page, error) {
 			return p, err
 		}
 		v.Overview, v.ModuleDeps = overview, deps
-		for _, name := range keys(s.Modules) {
-			module := s.Modules[name]
-			mt := moduleTab{ID: name, Anchor: "tab-" + name, Title: module.Title, Description: module.Description}
-			if mt.Domain, err = diagram(sid, name, domainView, s); err != nil {
+		for _, name := range keys(s.DomainViews) {
+			view := s.DomainViews[name]
+			spec := diagramSpec{name: name, kind: domainView, curated: &view}
+			tab := domainTab{Anchor: spec.context(sid), Title: view.Title, Description: view.Description}
+			if tab.Domain, err = diagram(sid, s, spec); err != nil {
 				return p, err
 			}
-			if mt.Schema, err = diagram(sid, name, databaseView, s); err != nil {
+			v.DomainViews = append(v.DomainViews, tab)
+		}
+		if len(v.DomainViews) > 0 {
+			v.DefaultTab = v.DomainViews[0].Anchor
+		}
+		for _, name := range keys(s.Modules) {
+			module := s.Modules[name]
+			mt := moduleTab{ID: name, Title: module.Title, Description: module.Description}
+			if mt.Domain, err = diagram(sid, s, diagramSpec{name: name, kind: domainView}); err != nil {
+				return p, err
+			}
+			if mt.Schema, err = diagram(sid, s, diagramSpec{name: name, kind: databaseView}); err != nil {
 				return p, err
 			}
 			v.Modules = append(v.Modules, mt)
+		}
+		for _, e := range s.Edges {
+			if linkCategory(e) == "domain" {
+				v.Modals = append(v.Modals, relationshipCard(sid, s, e))
+			}
 		}
 		for _, module := range keys(s.Modules) {
 			for _, name := range keys(s.Modules[module].Types) {
@@ -316,6 +341,28 @@ func build(input *model.Input) (page, error) {
 	return p, nil
 }
 
+func edgeCardID(sid string, e model.Edge) string {
+	return id(sid, "domain-edge", e.ID)
+}
+
+func relationshipCard(sid string, s *model.System, e model.Edge) card {
+	e = displayEdge(e)
+	c := card{
+		ID: edgeCardID(sid, e), Name: domainEdgeLabel(e),
+		Kind: strings.ReplaceAll(e.Kind, "_", " "), Description: e.Description, Evidence: ev(e.Evidence, s),
+		Endpoints: []relationshipEndpoint{
+			{"From", id(sid, "type", e.From.Type), endpoint(e.From), e.SourceCardinality},
+			{"To", id(sid, "type", e.To.Type), endpoint(e.To), e.TargetCardinality},
+		},
+	}
+	if e.Via != "" {
+		c.Endpoints = append(c.Endpoints, relationshipEndpoint{
+			Side: "Intermediate type", Target: id(sid, "type", e.Via), Ref: e.Via,
+		})
+	}
+	return c
+}
+
 func addEdges(c *card, s *model.System, ep model.Endpoint) {
 	var rows []row
 	for _, group := range []struct {
@@ -344,11 +391,7 @@ func linkDetail(s *model.System, e model.Edge) string {
 			detail += " · via " + e.Via
 		}
 	case e.Kind == "physical_fk":
-		var pairs []string
-		for i, x := range e.SourceColumns {
-			pairs = append(pairs, x+" → "+e.TargetColumns[i])
-		}
-		detail = strings.Join(pairs, ", ")
+		detail = strings.Join(foreignKeyPairs(e), ", ")
 		detail += fmt.Sprintf(" · source %s / target %s", e.SourceCardinality, e.TargetCardinality)
 		fk := s.Tables[e.From.Table].ForeignKeys[e.Name]
 		detail += fmt.Sprintf(" · match %s; delete %s; update %s; deferrable %t; initially deferred %t", fk.Match, fk.OnDelete, fk.OnUpdate, fk.Deferrable, fk.InitiallyDeferred)

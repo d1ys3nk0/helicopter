@@ -91,10 +91,15 @@ func (s *System) normalize() {
 	}
 	for _, name := range keys(s.DomainRelations) {
 		r := s.DomainRelations[name]
+		direction := r.LabelDirection
+		if direction == "" {
+			direction = "from_to"
+		}
 		s.Edges = append(s.Edges, Edge{
 			ID: "domain_relation/" + name, Name: name, Kind: r.Kind,
 			From: r.From.endpoint(), To: r.To.endpoint(), Via: r.Via, Evidence: r.Evidence,
 			SourceCardinality: r.From.Cardinality, TargetCardinality: r.To.Cardinality,
+			Label: r.Label, LabelDirection: direction, Description: r.Description,
 		})
 	}
 }
