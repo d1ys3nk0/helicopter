@@ -96,7 +96,7 @@
       {{if .Schema.SVG}}
       <div class="graph-controls">
         <button type="button" data-fit aria-pressed="false">Fit to width</button>
-        <p class="legend">PK = primary key · FK = foreign key · UQ = part of a unique key or index. Dashed boxes are tables from another module. Click a table to open its description.</p>
+        <p class="legend">Dashed boxes are tables from another module. Click a table to open its description.</p>
       </div>
       <div class="graph" tabindex="0" role="region" aria-label="Scrollable diagram">{{.Schema.SVG}}</div>
       {{else}}<p class="hint">No tables are recorded for this module.</p>{{end}}

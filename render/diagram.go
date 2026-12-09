@@ -410,7 +410,7 @@ func diagramDOT(sid, module, view string, s *model.System) (string, bool) {
 		if view == databaseView {
 			kind = "table"
 			table := s.Tables[ref]
-			label, nodeOwner = tableLabel(ref, table), table.Owner
+			label, nodeOwner = tableLabel(ref), table.Owner
 		} else {
 			kind = "type"
 			label, nodeOwner = domainLabel(s, ref)
@@ -446,33 +446,10 @@ func typeName(name string) string {
 	return name
 }
 
-func tableLabel(ref string, table model.Table) string {
+// tableLabel is the schema-qualified table name; the ERD shows no columns.
+func tableLabel(ref string) string {
 	_, name, _ := strings.Cut(ref, "/")
-	var b strings.Builder
-	b.WriteString(name)
-	for _, column := range keys(table.Columns) {
-		var marks []string
-		if table.PrimaryKey != nil && slices.Contains(table.PrimaryKey.Columns, column) {
-			marks = append(marks, "PK")
-		}
-		for _, fk := range table.ForeignKeys {
-			if slices.Contains(fk.Columns, column) {
-				marks = append(marks, "FK")
-				break
-			}
-		}
-		for _, key := range table.UniqueKeys {
-			if slices.Contains(key.Columns, column) {
-				marks = append(marks, "UQ")
-				break
-			}
-		}
-		b.WriteString("\n" + column)
-		if len(marks) > 0 {
-			b.WriteString(" [" + strings.Join(marks, ", ") + "]")
-		}
-	}
-	return b.String()
+	return name
 }
 
 func dotText(value string) string {

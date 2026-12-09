@@ -201,8 +201,12 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 		t.Errorf("unexpected domain diagram:\n%s", domain)
 	}
 	if !strings.Contains(database, "db/warehouse.shelves") || !strings.Contains(database, "part_id → id") ||
-		!strings.Contains(database, "part_id [FK]") || strings.Contains(database, "dispatch/Shipment") {
+		!strings.Contains(database, dotText("warehouse.parts")) || !strings.Contains(database, dotText("warehouse.shelves")) ||
+		strings.Contains(database, "part_id [FK]") || strings.Contains(database, "dispatch/Shipment") {
 		t.Errorf("unexpected database diagram:\n%s", database)
+	}
+	if strings.Contains(html, "PK = primary key") {
+		t.Error("ERD legend still explains removed column marks")
 	}
 	for _, target := range []string{id("workshop", "type", "inventory/Part"), id("workshop", "table", "db/warehouse.parts")} {
 		if !strings.Contains(html, `href="#`+target+`"`) {
