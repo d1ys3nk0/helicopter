@@ -68,7 +68,7 @@
       {{range .DomainViews}}
       <button type="button" role="tab" id="{{.Anchor}}" data-context="{{.Anchor}}" data-tab="{{.Anchor}}" aria-controls="panel-{{.Anchor}}" aria-selected="{{eq .Anchor $default}}" tabindex="{{if eq .Anchor $default}}0{{else}}-1{{end}}">{{.Title}}</button>
       {{end}}
-      <button type="button" role="tab" id="tab-{{$sid}}-overview" data-tab="overview" aria-controls="panel-{{$sid}}-overview" aria-selected="{{eq $default "overview"}}" tabindex="{{if eq $default "overview"}}0{{else}}-1{{end}}">Module links</button>
+      <button type="button" role="tab" id="tab-{{$sid}}-overview" data-context="overview/{{$sid}}" data-tab="overview" aria-controls="panel-{{$sid}}-overview" aria-selected="{{eq $default "overview"}}" tabindex="{{if eq $default "overview"}}0{{else}}-1{{end}}">Module links</button>
       {{range .Modules}}<button type="button" role="tab" id="tab-{{$sid}}-{{.ID}}" data-context="module/{{$sid}}/{{.ID}}" data-tab="{{.ID}}" aria-controls="panel-{{$sid}}-{{.ID}}" aria-selected="false" tabindex="-1">{{.ID}}</button>{{end}}
     </div>
   </nav>
@@ -269,8 +269,26 @@
   });
   let selected = systems[0];
   const contexts = new Map();
+  const edgeFocusLinks = new WeakMap();
 
   function focusableLinks(scope) {
+    for (const edge of scope.querySelectorAll('svg g.edge')) {
+      const links = [...edge.querySelectorAll('a')];
+      const focusLink = links.find(link => link.querySelector('text')) || links[0];
+      if (!focusLink) continue;
+
+      const pathLink = links.find(link => link.querySelector('path'));
+      const pathTitle = pathLink?.getAttribute('xlink:title');
+      const endpoints = edge.querySelector('title')?.textContent?.replace('->', ' → ');
+      const name = pathTitle?.startsWith('Open relationship:')
+        ? pathTitle : [pathTitle, endpoints].filter(Boolean).join(' · ');
+      if (name) focusLink.setAttribute('aria-label', name);
+
+      for (const link of links) {
+        link.setAttribute('tabindex', link === focusLink ? '0' : '-1');
+        edgeFocusLinks.set(link, focusLink);
+      }
+    }
     for (const link of scope.querySelectorAll('svg a')) {
       if (!link.hasAttribute('tabindex')) link.setAttribute('tabindex', '0');
     }
@@ -362,7 +380,7 @@
     const target = fragmentName(fragment);
     if (!templates.has(target) && !isTabAnchor(target) && !contexts.has(target) && !scopedTarget(target)) return;
     event.preventDefault();
-    if (backdrop.hidden && link.closest('svg')) link.focus();
+    if (backdrop.hidden && link.closest('svg')) (edgeFocusLinks.get(link) || link).focus();
     navigate(fragment);
   });
 

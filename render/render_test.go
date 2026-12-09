@@ -1,7 +1,9 @@
 package render
 
 import (
+	"bytes"
 	"fmt"
+	"html/template"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -668,3 +670,165 @@ func TestInlineTitlesAreRendered(t *testing.T) {
 		t.Error("missing lookup title")
 	}
 }
+
+func TestReportOverviewNavigation(t *testing.T) {
+	runReportScript(t, `
+for (const system of systems) {
+  assert.equal(activeTab(system), 'view/' + system.dataset.system + '/named');
+}
+systems[1].tabs[0].fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+assert.equal(location.hash, '#overview/b');
+hashchange();
+assert.equal(activeTab(systems[0]), 'view/a/named');
+assert.equal(activeTab(systems[1]), 'overview');
+location.hash = '#overview';
+hashchange();
+assert.deepEqual(systems.map(activeTab), ['overview', 'overview']);
+location.hash = '#view/b/named';
+hashchange();
+assert.deepEqual(systems.map(activeTab), ['overview', 'view/b/named']);
+location.hash = '';
+hashchange();
+assert.deepEqual(systems.map(activeTab), ['view/a/named', 'view/b/named']);
+`)
+}
+
+func TestReportEdgeNavigation(t *testing.T) {
+	runReportScript(t, `
+for (const { path, label, title } of edges) {
+  assert.equal(path.getAttribute('tabindex'), '-1');
+  assert.equal(label.getAttribute('tabindex'), '0');
+  assert.equal(label.getAttribute('aria-label'), title);
+  for (const link of [path, label]) {
+    follow(link);
+    assert.equal(backdrop.hidden, false);
+    assert.equal(document.activeElement, close);
+    close.click();
+    assert.equal(document.activeElement, label);
+  }
+}
+assert.equal(node.getAttribute('tabindex'), '0');
+follow(node);
+close.click();
+assert.equal(document.activeElement, node);
+follow(node);
+follow(element({}, { href: '#mapping' }));
+assert.equal(activeTab(systems[1]), 'domain');
+assert.equal(backdrop.hidden, false);
+close.click();
+assert.equal(location.hash, '#module/b/domain');
+`)
+}
+
+func runReportScript(t *testing.T, assertions string) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("Node is required for the report JavaScript regression")
+	}
+	tpl, err := template.ParseFS(assets, "page.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var html bytes.Buffer
+	systems := []system{
+		{ID: "a", DefaultTab: "view/a/named", DomainViews: []domainTab{{Anchor: "view/a/named"}}},
+		{ID: "b", DefaultTab: "view/b/named", DomainViews: []domainTab{{Anchor: "view/b/named"}}, Modules: []moduleTab{{ID: "domain"}}},
+	}
+	if err := tpl.Execute(&html, page{Systems: systems}); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(node, "-e", reportScriptHarness+assertions)
+	cmd.Stdin = &html
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("report JavaScript: %v\n%s", err, output)
+	}
+}
+
+const reportScriptHarness = `
+const assert = require('node:assert/strict');
+const html = require('node:fs').readFileSync(0, 'utf8');
+const vm = require('node:vm');
+
+function element(dataset = {}, attributes = {}) {
+  const handlers = {};
+  return {
+    dataset,
+    isConnected: true,
+    addEventListener(type, handler) { handlers[type] = handler; },
+    fire(type, event) { handlers[type](event); },
+    click() { this.fire('click', { target: this }); },
+    focus() { document.activeElement = this; },
+    closest() { return null; },
+    querySelectorAll() { return []; },
+    getAttribute(name) { return attributes[name] ?? null; },
+    hasAttribute(name) { return Object.hasOwn(attributes, name); },
+    setAttribute(name, value) { attributes[name] = value; },
+    replaceChildren() {},
+  };
+}
+const systems = Array.from(html.matchAll(/<section class="system" data-system="([^"]+)" data-default-tab="([^"]+)">([\s\S]*?)<\/section>/g),
+  ([, system, defaultTab, body]) => {
+    const root = element({ system, defaultTab });
+    root.tabs = Array.from(body.matchAll(/<button[^>]*role="tab"[^>]*>/g), ([tag]) =>
+      element({ tab: tag.match(/data-tab="([^"]+)"/)[1], context: tag.match(/data-context="([^"]+)"/)?.[1] }));
+    root.panels = Array.from(body.matchAll(/data-panel="([^"]+)"/g), ([, panel]) => element({ panel }));
+    root.querySelectorAll = selector => selector === '[role=tab]' ? root.tabs : root.panels;
+    return root;
+  });
+const close = element();
+const backdrop = element();
+backdrop.hidden = true;
+backdrop.querySelector = selector => selector === '[data-close]' ? close : element();
+const location = { hash: '' };
+const document = element();
+document.querySelector = () => backdrop;
+const cards = [
+  ...['bundle', 'profile', 'node'].map(modal => element({ modal, system: 'b' })),
+  element({ modal: 'mapping', system: 'b', module: 'domain' }),
+];
+for (const card of cards) card.content = { cloneNode() {} };
+
+const svg = element();
+const node = element({}, { 'xlink:href': '#view/b/named/node' });
+node.closest = selector => selector === 'svg' ? svg : null;
+const edges = ['bundle', 'profile'].map(target => {
+  const title = 'Open relationship: pins · Run → ' + target;
+  const href = '#view/b/named/' + target;
+  const path = element({}, { 'xlink:href': href, 'xlink:title': title });
+  const label = element({}, { 'xlink:href': href, 'xlink:title': 'pins' });
+  path.querySelector = selector => selector === 'path' ? {} : null;
+  label.querySelector = selector => selector === 'text' ? {} : null;
+  const group = element();
+  group.querySelectorAll = () => [path, label];
+  group.querySelector = selector => selector === 'title' ? { textContent: 'Run->' + target } : null;
+  for (const link of [path, label]) {
+    link.closest = selector => ({ 'g.edge': group, svg })[selector] ?? null;
+  }
+  return { path, label, title, group };
+});
+const diagram = systems[1].panels.find(panel => panel.dataset.panel === 'view/b/named');
+diagram.querySelectorAll = selector => {
+  if (selector === 'svg a') return [node, ...edges.flatMap(({ path, label }) => [path, label])];
+  if (selector === 'svg g.edge') return edges.map(({ group }) => group);
+  return [];
+};
+document.querySelectorAll = selector => {
+  if (selector === '.system') return systems;
+  if (selector === 'template[data-modal]') return cards;
+  return [];
+};
+function follow(link) {
+  document.fire('click', { button: 0, target: { closest: () => link }, preventDefault() {} });
+  hashchange();
+}
+let hashchange;
+function activeTab(system) {
+  return system.tabs.find(tab => tab.getAttribute('aria-selected') === 'true').dataset.tab;
+}
+vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], {
+  document, location,
+  history: { replaceState(_state, _unused, hash) { location.hash = hash; } },
+  window: { addEventListener(_type, handler) { hashchange = handler; } },
+});
+`
