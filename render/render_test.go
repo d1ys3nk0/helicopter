@@ -177,6 +177,14 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 	if got := strings.Count(html, "<h3>ERD</h3>"); got < 2 {
 		t.Errorf("ERD sections = %d, want one per module tab", got)
 	}
+	// Every diagram of every module has foreign entities in this model, so
+	// each gets its own toggle; foreign nodes stay hidden until it is pressed.
+	if got := strings.Count(html, ">Show foreign modules</button>"); got != 4 {
+		t.Errorf("foreign toggles = %d, want one per diagram with foreign entities", got)
+	}
+	if !strings.Contains(html, "show-foreign") {
+		t.Error("default-hidden foreign CSS missing")
+	}
 	for _, want := range []string{`data-panel="inventory"`, `data-panel="dispatch"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q", want)
@@ -194,8 +202,11 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	domain, _ := diagramDOT("workshop", "inventory", domainView, system.Systems["workshop"])
-	database, _ := diagramDOT("workshop", "inventory", databaseView, system.Systems["workshop"])
+	domain, _, domainForeign := diagramDOT("workshop", "inventory", domainView, system.Systems["workshop"])
+	database, _, databaseForeign := diagramDOT("workshop", "inventory", databaseView, system.Systems["workshop"])
+	if !domainForeign || !databaseForeign {
+		t.Errorf("diagrams with foreign entities not flagged: domain=%t database=%t", domainForeign, databaseForeign)
+	}
 	if !strings.Contains(domain, "inventory/Shelf") || !strings.Contains(domain, "belongs to") ||
 		!strings.Contains(domain, "[dispatch] Shipment") || strings.Contains(domain, "warehouse.parts") {
 		t.Errorf("unexpected domain diagram:\n%s", domain)
@@ -204,6 +215,22 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 		!strings.Contains(database, dotText("warehouse.parts")) || !strings.Contains(database, dotText("warehouse.shelves")) ||
 		strings.Contains(database, "part_id [FK]") || strings.Contains(database, "dispatch/Shipment") {
 		t.Errorf("unexpected database diagram:\n%s", database)
+	}
+	// Foreign nodes and the edges touching them carry markers the page hides
+	// by default; local nodes and local-only edges stay unmarked.
+	if !strings.Contains(domain, `class="foreign_node"`) || !strings.Contains(domain, `class="foreign_edge"`) {
+		t.Errorf("domain diagram missing foreign markers:\n%s", domain)
+	}
+	if !strings.Contains(database, `class="foreign_node"`) || !strings.Contains(database, `class="foreign_edge"`) {
+		t.Errorf("database diagram missing foreign markers:\n%s", database)
+	}
+	for _, line := range strings.Split(database, "\n") {
+		if strings.Contains(line, "->") {
+			continue // edge lines are checked separately
+		}
+		if strings.Contains(line, dotText("db/warehouse.parts")+" [id=") && strings.Contains(line, "foreign") {
+			t.Errorf("local table node marked foreign: %s", line)
+		}
 	}
 	if strings.Contains(html, "PK = primary key") {
 		t.Error("ERD legend still explains removed column marks")

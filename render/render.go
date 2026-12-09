@@ -35,6 +35,7 @@ type section struct {
 }
 type graph struct {
 	Module, View string
+	HasForeign   bool
 	SVG          template.HTML
 }
 type moduleTab struct {

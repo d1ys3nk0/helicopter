@@ -20,7 +20,8 @@ const (
 
 func diagram(sid, module, view string, s *model.System) (graph, error) {
 	out := graph{Module: module, View: view}
-	dot, hasNodes := diagramDOT(sid, module, view, s)
+	dot, hasNodes, hasForeign := diagramDOT(sid, module, view, s)
+	out.HasForeign = hasForeign
 	if !hasNodes {
 		return out, nil
 	}
@@ -350,8 +351,12 @@ func categoryIndex(category string) int {
 	return slices.Index(categoryOrder, category)
 }
 
-func diagramDOT(sid, module, view string, s *model.System) (string, bool) {
+// diagramDOT renders one module diagram. It reports whether the graph has
+// nodes and whether any node or edge belongs to another module; foreign
+// nodes and edges touching them carry markers the review page hides by default.
+func diagramDOT(sid, module, view string, s *model.System) (string, bool, bool) {
 	var b strings.Builder
+	hasForeign := false
 	graphID := id(sid, module, view)
 	fmt.Fprintf(&b, "digraph G { graph [id=%q, rankdir=LR, bgcolor=transparent, nodesep=0.28, ranksep=0.75];\n", graphID)
 	b.WriteString("node [shape=box, style=filled, fillcolor=\"#f0f7fa\", color=\"#7895a5\", fontcolor=\"#203c4d\", fontname=\"Helvetica\", fontsize=10, margin=\"0.18,0.12\"];\n")
@@ -376,8 +381,9 @@ func diagramDOT(sid, module, view string, s *model.System) (string, bool) {
 		if view == databaseView && !physical || view == domainView && !domain {
 			continue
 		}
+		fromOwner, toOwner := owner(s, e.From), owner(s, e.To)
 		viaOwner, _, _ := strings.Cut(e.Via, "/")
-		if owner(s, e.From) != module && owner(s, e.To) != module && viaOwner != module {
+		if fromOwner != module && toOwner != module && viaOwner != module {
 			continue
 		}
 		from, to := e.From.Ref(), e.To.Ref()
@@ -396,6 +402,10 @@ func diagramDOT(sid, module, view string, s *model.System) (string, bool) {
 			label = strings.Join(pairs, "\n")
 		case e.Kind == "many_to_many" || e.Kind == "association":
 			attributes = ", arrowhead=none"
+		}
+		if fromOwner != module || toOwner != module {
+			attributes += `, class="foreign_edge"`
+			hasForeign = true
 		}
 		if e.Via != "" {
 			_, short, _ := strings.Cut(e.Via, "/")
@@ -418,13 +428,14 @@ func diagramDOT(sid, module, view string, s *model.System) (string, bool) {
 		attributes := ""
 		if nodeOwner != module {
 			label = "[" + nodeOwner + "] " + label
-			attributes = `, style="filled,dashed", fillcolor="#f5f6f7"`
+			attributes = `, style="filled,dashed", fillcolor="#f5f6f7", class="foreign_node"`
+			hasForeign = true
 		}
 		fmt.Fprintf(&b, "%s [id=%q, label=%s, URL=%q, tooltip=%s%s];\n", dotText(ref), id(graphID, ref),
 			dotText(label), "#"+id(sid, kind, ref), dotText("Open "+ref), attributes)
 	}
 	b.WriteString("}\n")
-	return b.String(), len(nodes) > 0
+	return b.String(), len(nodes) > 0, hasForeign
 }
 
 func domainLabel(s *model.System, ref string) (string, string) {
