@@ -28,7 +28,7 @@ func TestGenerateAndPreserveOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"inventory/Part", "warehouse.parts", "shipment_part_fk", "part_id → id", "dispatch_shipment", "The part identifier.", "The selected part.", "A shipment can be recorded before selecting a part.", "Dispatch reads the selected part at the time of shipment.", "Record a shipment after resolving the selected part.", "Нет объявленного маппинга типа", "Источник:"} {
+	for _, want := range []string{"inventory/Part", "warehouse.parts", "shipment_part_fk", "part_id → id", "dispatch_shipment", "The part identifier.", "The selected part.", "A shipment can be recorded before selecting a part.", "Dispatch reads the selected part at the time of shipment.", "Record a shipment after resolving the selected part.", "No declared type mapping", "Source:"} {
 		if !strings.Contains(string(first), want) {
 			t.Errorf("missing %q", want)
 		}
@@ -155,7 +155,7 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 	}
 	html := string(b)
 	// The first tab is the module overview; module tabs use the exact YAML keys.
-	for _, want := range []string{">Связи модулей</button>", `data-tab="inventory" aria-controls="panel-workshop-inventory" aria-selected="false" tabindex="-1">inventory</button>`, `data-tab="dispatch" aria-controls="panel-workshop-dispatch" aria-selected="false" tabindex="-1">dispatch</button>`, "Inventory module description."} {
+	for _, want := range []string{">Module links</button>", `data-tab="inventory" aria-controls="panel-workshop-inventory" aria-selected="false" tabindex="-1">inventory</button>`, `data-tab="dispatch" aria-controls="panel-workshop-dispatch" aria-selected="false" tabindex="-1">dispatch</button>`, "Inventory module description."} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -167,11 +167,11 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 		}
 	}
 	// Module nodes open dependency modals instead of switching tabs.
-	if !strings.Contains(html, "data-module-deps=\"") || !strings.Contains(html, "Зависимости модуля") {
+	if !strings.Contains(html, "data-module-deps=\"") || !strings.Contains(html, "Dependencies of module") {
 		t.Error("module dependency modals missing")
 	}
 	// Both diagrams live in every module tab.
-	if got := strings.Count(html, "<h3>Доменная модель</h3>"); got < 2 {
+	if got := strings.Count(html, "<h3>Domain model</h3>"); got < 2 {
 		t.Errorf("domain sections = %d, want one per module tab", got)
 	}
 	if got := strings.Count(html, "<h3>ERD</h3>"); got < 2 {
@@ -182,7 +182,7 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	for _, want := range []string{"db/warehouse.shelves", `xlink:href="#` + id("workshop", "table", "db/warehouse.shelves") + `"`, "Пока только схема", "semantic_reference · shipment_part", "application_lookup · shipment_part_lookup", "Подтверждённое чтение Java", `stroke-dasharray=`} {
+	for _, want := range []string{"db/warehouse.shelves", `xlink:href="#` + id("workshop", "table", "db/warehouse.shelves") + `"`, "Schema only", "semantic_reference · shipment_part", "application_lookup · shipment_part_lookup", "Confirmed Java read", `stroke-dasharray=`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -285,7 +285,7 @@ func TestModuleOverviewGraph(t *testing.T) {
 	}
 	var outRows, inRows []string
 	for _, g := range dispatch.Groups {
-		if g.Name != "Исходящие зависимости" {
+		if g.Name != "Outgoing dependencies" {
 			t.Errorf("unexpected dispatch group %q", g.Name)
 		}
 		for _, n := range g.Neighbors {
@@ -298,7 +298,7 @@ func TestModuleOverviewGraph(t *testing.T) {
 		}
 	}
 	for _, g := range inventory.Groups {
-		if g.Name != "Входящие зависимости" {
+		if g.Name != "Incoming dependencies" {
 			t.Errorf("unexpected inventory group %q", g.Name)
 		}
 		for _, n := range g.Neighbors {
@@ -357,21 +357,21 @@ func TestTableCoverageIndependentOfMapping(t *testing.T) {
 	coverage := func(c card) string {
 		var values []string
 		for _, r := range c.Rows {
-			if r.Name == "Покрытие" {
+			if r.Name == "Coverage" {
 				values = append(values, r.Value)
 			}
 		}
 		return strings.Join(values, " ")
 	}
-	if got := coverage(mapped); !strings.Contains(got, "Пока только схема") || strings.Contains(got, "Нет объявленного маппинга") {
+	if got := coverage(mapped); !strings.Contains(got, "Schema only") || strings.Contains(got, "No declared type mapping") {
 		t.Errorf("mapped table coverage: %q", got)
 	}
-	if got := coverage(runtime); !strings.Contains(got, "Нет объявленного маппинга") || strings.Contains(got, "Пока только схема") {
+	if got := coverage(runtime); !strings.Contains(got, "No declared type mapping") || strings.Contains(got, "Schema only") {
 		t.Errorf("runtime table coverage: %q", got)
 	}
 	var accesses []string
 	for _, section := range runtime.Sections {
-		if section.Name == "Подтверждённые операции" {
+		if section.Name == "Confirmed operations" {
 			for _, r := range section.Rows {
 				accesses = append(accesses, r.Value)
 			}
@@ -388,7 +388,7 @@ func TestTableCoverageIndependentOfMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range result.Systems[0].Modals {
-		if c.Ref == "db/shipping.shipments" && strings.Contains(coverage(c), "Пока только схема") {
+		if c.Ref == "db/shipping.shipments" && strings.Contains(coverage(c), "Schema only") {
 			t.Error("column access incorrectly classified as schema-only")
 		}
 	}

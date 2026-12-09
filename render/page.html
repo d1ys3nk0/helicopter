@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -61,45 +61,45 @@
 {{$sid := .ID}}
 <section class="system" data-system="{{$sid}}">
   <h2>{{.Title}}</h2><p>{{.Description}}</p>
-  <nav aria-label="Разделы обзора">
+  <nav aria-label="Review sections">
     <div role="tablist">
-      <button type="button" role="tab" id="tab-{{$sid}}-overview" data-tab="overview" aria-controls="panel-{{$sid}}-overview" aria-selected="true" tabindex="0">Связи модулей</button>
+      <button type="button" role="tab" id="tab-{{$sid}}-overview" data-tab="overview" aria-controls="panel-{{$sid}}-overview" aria-selected="true" tabindex="0">Module links</button>
       {{range .Modules}}<button type="button" role="tab" id="tab-{{$sid}}-{{.ID}}" data-tab="{{.ID}}" aria-controls="panel-{{$sid}}-{{.ID}}" aria-selected="false" tabindex="-1">{{.ID}}</button>{{end}}
     </div>
   </nav>
-  <div role="tabpanel" id="panel-{{$sid}}-overview" data-panel="overview" aria-label="Связи модулей">
-    <p class="hint">Каждый узел — модуль: нажмите узел, чтобы увидеть все зависимости модуля. Стрелки показывают, какой модуль от какого зависит, а число на стрелке — сколько связей между парой модулей.</p>
+  <div role="tabpanel" id="panel-{{$sid}}-overview" data-panel="overview" aria-label="Module links">
+    <p class="hint">Each node is a module: click a node to see all of its dependencies. Arrows show which module depends on which, and the number on an arrow is how many links connect the pair of modules.</p>
     {{if .Overview.SVG}}
     <div class="graph-controls">
-      <button type="button" data-fit aria-pressed="false">Подогнать по ширине</button>
-      <p class="legend">Зелёная сплошная — доменные связи · синий пунктир — семантические ссылки · коричневая толстая — физические FK · фиолетовый точечный — подтверждённые обращения приложения.</p>
+      <button type="button" data-fit aria-pressed="false">Fit to width</button>
+      <p class="legend">Solid green — domain links · dashed blue — semantic references · thick brown — physical FKs · dotted purple — confirmed application accesses.</p>
     </div>
-    <div class="graph" tabindex="0" role="region" aria-label="Прокручиваемая диаграмма">{{.Overview.SVG}}</div>
-    {{else}}<p class="hint">Модули записаны, межмодульных связей нет.</p>{{end}}
+    <div class="graph" tabindex="0" role="region" aria-label="Scrollable diagram">{{.Overview.SVG}}</div>
+    {{else}}<p class="hint">Modules are recorded; there are no cross-module links.</p>{{end}}
   </div>
   {{range .Modules}}
   <div role="tabpanel" id="panel-{{$sid}}-{{.ID}}" data-panel="{{.ID}}" aria-label="{{.ID}}" hidden>
     {{if .Title}}<h3>{{.Title}}</h3>{{end}}
     {{if .Description}}<p class="module-desc">{{.Description}}</p>{{end}}
     <section class="diagram-section">
-      <h3>Доменная модель</h3>
+      <h3>Domain model</h3>
       {{if .Domain.SVG}}
       <div class="graph-controls">
-        <button type="button" data-fit aria-pressed="false">Подогнать по ширине</button>
-        <p class="legend">? = неизвестная кратность. Пунктирные рамки — объекты другого модуля. Нажмите объект, чтобы открыть его описание.</p>
+        <button type="button" data-fit aria-pressed="false">Fit to width</button>
+        <p class="legend">? = unknown cardinality. Dashed boxes are objects from another module. Click an object to open its description.</p>
       </div>
-      <div class="graph" tabindex="0" role="region" aria-label="Прокручиваемая диаграмма">{{.Domain.SVG}}</div>
-      {{else}}<p class="hint">Для этого модуля доменные сущности не записаны.</p>{{end}}
+      <div class="graph" tabindex="0" role="region" aria-label="Scrollable diagram">{{.Domain.SVG}}</div>
+      {{else}}<p class="hint">No domain entities are recorded for this module.</p>{{end}}
     </section>
     <section class="diagram-section">
       <h3>ERD</h3>
       {{if .Schema.SVG}}
       <div class="graph-controls">
-        <button type="button" data-fit aria-pressed="false">Подогнать по ширине</button>
-        <p class="legend">PK = первичный ключ · FK = внешний ключ · UQ = часть уникального ключа или индекса. Пунктирные рамки — таблицы другого модуля. Нажмите таблицу, чтобы открыть её описание.</p>
+        <button type="button" data-fit aria-pressed="false">Fit to width</button>
+        <p class="legend">PK = primary key · FK = foreign key · UQ = part of a unique key or index. Dashed boxes are tables from another module. Click a table to open its description.</p>
       </div>
-      <div class="graph" tabindex="0" role="region" aria-label="Прокручиваемая диаграмма">{{.Schema.SVG}}</div>
-      {{else}}<p class="hint">Для этого модуля таблицы не записаны.</p>{{end}}
+      <div class="graph" tabindex="0" role="region" aria-label="Scrollable diagram">{{.Schema.SVG}}</div>
+      {{else}}<p class="hint">No tables are recorded for this module.</p>{{end}}
     </section>
   </div>
   {{end}}
@@ -108,7 +108,7 @@
 </main>
 <div class="backdrop" data-backdrop hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-name" data-modal>
-    <div class="modal-bar"><button type="button" data-close aria-label="Закрыть">✕ Закрыть</button></div>
+    <div class="modal-bar"><button type="button" data-close aria-label="Close">✕ Close</button></div>
     <div data-modal-body></div>
   </div>
 </div>
@@ -116,8 +116,8 @@
 {{range .ModuleDeps}}
 <template data-module-deps="{{.ID}}">
   <div class="m-head">
-    <h2 id="modal-name">Зависимости модуля {{.Module}}</h2>
-    <p class="m-sub kind">исх: {{.Out}} · вх: {{.In}} · модулей-соседей: {{.Neighbors}} · <a href="#tab-{{.Module}}">открыть вкладку модуля</a></p>
+    <h2 id="modal-name">Dependencies of module {{.Module}}</h2>
+    <p class="m-sub kind">out: {{.Out}} · in: {{.In}} · neighbor modules: {{.Neighbors}} · <a href="#tab-{{.Module}}">open the module tab</a></p>
   </div>
   {{range .Groups}}
   <details class="nested" open>
@@ -136,18 +136,18 @@
 <template data-modal="{{.ID}}" data-module="{{.Module}}" data-ref="{{.Ref}}">
   <div class="m-head">
     <h2 id="modal-name">{{.Name}}</h2>
-    <p class="m-sub"><span class="kind">{{.Kind}}</span>{{if .Module}} · модуль-владелец: <a href="#tab-{{.Module}}">{{.Module}}</a>{{end}}</p>
+    <p class="m-sub"><span class="kind">{{.Kind}}</span>{{if .Module}} · owner module: <a href="#tab-{{.Module}}">{{.Module}}</a>{{end}}</p>
     <p class="ref">{{.Ref}}</p>
   </div>
   {{if .Title}}<p class="m-title">{{.Title}}</p>{{end}}
   {{if .Description}}<p>{{.Description}}</p>{{end}}
-  {{if .Evidence}}<p class="evidence">Источник: {{.Evidence}}</p>{{end}}
+  {{if .Evidence}}<p class="evidence">Source: {{.Evidence}}</p>{{end}}
   {{template "rows" .Rows}}
   {{range .Sections}}
-  <details class="nested"{{if eq .Name "Связи"}} open{{end}}><summary>{{.Name}} ({{len .Rows}})</summary>{{template "rows" .Rows}}</details>
+  <details class="nested"{{if eq .Name "Relations"}} open{{end}}><summary>{{.Name}} ({{len .Rows}})</summary>{{template "rows" .Rows}}</details>
   {{end}}
   {{if .Mappings}}
-  <details class="nested" open><summary>Маппинги хранилища ({{len .Mappings}})</summary>
+  <details class="nested" open><summary>Storage mappings ({{len .Mappings}})</summary>
     {{range .Mappings}}
     <div class="mapping">
       <a class="ref" href="#{{.Target}}">{{.Ref}}</a>

@@ -67,10 +67,10 @@ var categoryStyle = map[string][2]string{
 }
 
 var categoryLabel = map[string]string{
-	"domain":             "доменные",
-	"semantic_reference": "семантические",
+	"domain":             "domain",
+	"semantic_reference": "semantic",
 	"physical_fk":        "FK",
-	"application":        "обращения",
+	"application":        "application",
 }
 
 func linkCategory(e model.Edge) string {
@@ -152,7 +152,7 @@ func moduleGraphDOT(sid string, s *model.System, links []moduleLink, counts map[
 	for _, module := range keys(s.Modules) {
 		fmt.Fprintf(&b, "%s [id=%q, label=%s, URL=%q, tooltip=%s];\n",
 			dotText(module), id(graphID, "module", module), dotText(module), "#"+id(sid, "module-deps", module),
-			dotText("Открыть зависимости модуля "+module))
+			dotText("Open dependencies of module "+module))
 	}
 	for _, from := range keys(s.Modules) {
 		for _, to := range keys(s.Modules) {
@@ -210,8 +210,8 @@ func moduleDepsList(sid string, modules []string, links []moduleLink) []moduleDe
 			name string
 			dir  func(l moduleLink) (string, bool)
 		}{
-			{"Исходящие зависимости", func(l moduleLink) (string, bool) { return l.to, l.from == module }},
-			{"Входящие зависимости", func(l moduleLink) (string, bool) { return l.from, l.to == module }},
+			{"Outgoing dependencies", func(l moduleLink) (string, bool) { return l.to, l.from == module }},
+			{"Incoming dependencies", func(l moduleLink) (string, bool) { return l.from, l.to == module }},
 		} {
 			var g depGroup
 			byNeighbor := map[string][]moduleLink{}
@@ -222,7 +222,7 @@ func moduleDepsList(sid string, modules []string, links []moduleLink) []moduleDe
 				}
 				byNeighbor[neighbor] = append(byNeighbor[neighbor], l)
 				neighborSet[neighbor] = true
-				if group.name == "Исходящие зависимости" {
+				if group.name == "Outgoing dependencies" {
 					d.Out++
 				} else {
 					d.In++
@@ -305,7 +305,7 @@ func crossModuleLinks(s *model.System) []moduleLink {
 				from:     from,
 				to:       to,
 				text:     fmt.Sprintf("%s (%s) → %s", name, ac.Mode, target),
-				detail:   "подтверждённое обращение приложения · " + ev(ac.Evidence, s),
+				detail:   "confirmed application access · " + ev(ac.Evidence, s),
 			})
 		}
 	}
