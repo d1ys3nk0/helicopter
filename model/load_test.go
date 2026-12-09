@@ -106,8 +106,7 @@ func TestNormalizeKeys(t *testing.T) {
 	if !requiredTarget(table, fk) {
 		t.Fatal("MATCH FULL requires a target with a non-null scope")
 	}
-	validated := false
-	fk.Validated = &validated
+	fk.Validated = new(false)
 	if requiredTarget(table, fk) {
 		t.Fatal("unvalidated constraints allow preexisting rows without a target")
 	}

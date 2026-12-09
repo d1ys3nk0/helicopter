@@ -7,9 +7,10 @@ import (
 	"embed"
 	"fmt"
 	"html/template"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/d1ys3nk0/helicopter/model"
@@ -52,12 +53,7 @@ type system struct {
 type page struct{ Systems []system }
 
 func keys[T any](m map[string]T) []string {
-	k := make([]string, 0, len(m))
-	for x := range m {
-		k = append(k, x)
-	}
-	sort.Strings(k)
-	return k
+	return slices.Sorted(maps.Keys(m))
 }
 func id(parts ...string) string {
 	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))

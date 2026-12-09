@@ -2,11 +2,11 @@ package render
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"html/template"
 	"os/exec"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -191,13 +191,18 @@ func edgeStyle(items []moduleLink) (string, string) {
 	return color, kind
 }
 
-func dominantCategory(items []moduleLink) string {
-	sort.SliceStable(items, func(i, j int) bool {
-		if ci, cj := categoryIndex(items[i].category), categoryIndex(items[j].category); ci != cj {
-			return ci < cj
+// sortModuleLinks orders links by category precedence, then by kind and text.
+func sortModuleLinks(items []moduleLink) {
+	slices.SortStableFunc(items, func(a, b moduleLink) int {
+		if ci, cj := categoryIndex(a.category), categoryIndex(b.category); ci != cj {
+			return ci - cj
 		}
-		return items[i].kind+items[i].text < items[j].kind+items[j].text
+		return cmp.Compare(a.kind+a.text, b.kind+b.text)
 	})
+}
+
+func dominantCategory(items []moduleLink) string {
+	sortModuleLinks(items)
 	return items[0].category
 }
 
@@ -231,12 +236,7 @@ func moduleDepsList(sid string, modules []string, links []moduleLink) []moduleDe
 			}
 			for _, neighbor := range keys(byNeighbor) {
 				items := byNeighbor[neighbor]
-				sort.SliceStable(items, func(i, j int) bool {
-					if ci, cj := categoryIndex(items[i].category), categoryIndex(items[j].category); ci != cj {
-						return ci < cj
-					}
-					return items[i].kind+items[i].text < items[j].kind+items[j].text
-				})
+				sortModuleLinks(items)
 				var rows []row
 				for _, l := range items {
 					rows = append(rows, row{l.kind, l.text, l.detail})

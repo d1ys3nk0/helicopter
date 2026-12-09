@@ -239,7 +239,7 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 	if !strings.Contains(database, `class="foreign_node"`) || !strings.Contains(database, `class="foreign_edge"`) {
 		t.Errorf("database diagram missing foreign markers:\n%s", database)
 	}
-	for _, line := range strings.Split(database, "\n") {
+	for line := range strings.SplitSeq(database, "\n") {
 		if strings.Contains(line, "->") {
 			continue // edge lines are checked separately
 		}
@@ -281,7 +281,7 @@ func TestModuleOverviewGraph(t *testing.T) {
 	}
 	// Edges are plain arrows carrying only the link count as a label, no click targets.
 	labeled := 0
-	for _, line := range strings.Split(dot, "\n") {
+	for line := range strings.SplitSeq(dot, "\n") {
 		if !strings.Contains(line, "->") {
 			continue
 		}
