@@ -185,6 +185,21 @@ func TestTabsOverviewAndModuleDiagrams(t *testing.T) {
 	if !strings.Contains(html, "show-foreign") {
 		t.Error("default-hidden foreign CSS missing")
 	}
+	// Every graph carries zoom controls: one overview plus two diagrams per module.
+	for _, control := range []struct {
+		label string
+		want  int
+	}{
+		{">Reset zoom</button>", 5},
+		{">Fit to screen</button>", 5},
+	} {
+		if got := strings.Count(html, control.label); got != control.want {
+			t.Errorf("%s count = %d, want %d", control.label, got, control.want)
+		}
+	}
+	if strings.Contains(html, "Fit to width") {
+		t.Error("old fit-to-width control still present")
+	}
 	for _, want := range []string{`data-panel="inventory"`, `data-panel="dispatch"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q", want)

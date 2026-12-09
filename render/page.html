@@ -16,8 +16,7 @@
     [role=tab][aria-selected=true] { background: #244c61; color: white; border-color: #244c61; }
     .graph { overflow: auto; max-height: 65vh; background: white; border: 1px solid #d5dfe5; border-radius: 5px; padding: .5rem; }
     .graph svg { display: block; max-width: none; }
-    .graph.fit-width svg { max-width: 100%; height: auto; }
-    .graph:not(.show-foreign) svg .foreign_node, .graph:not(.show-foreign) svg .foreign_edge { display: none; }
+    div.graph:not(.show-foreign) svg .foreign_node, div.graph:not(.show-foreign) svg .foreign_edge { display: none; }
     .graph-controls { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; margin-bottom: .4rem; }
     .legend { color: #536b78; font-size: .85rem; margin: 0; }
     .hint, .module-desc { color: #526b7a; }
@@ -72,7 +71,8 @@
     <p class="hint">Each node is a module: click a node to see all of its dependencies. Arrows show which module depends on which, and the number on an arrow is how many links connect the pair of modules.</p>
     {{if .Overview.SVG}}
     <div class="graph-controls">
-      <button type="button" data-fit aria-pressed="false">Fit to width</button>
+      <button type="button" data-zoom-reset>Reset zoom</button>
+      <button type="button" data-fit>Fit to screen</button>
       <p class="legend">Solid green — domain links · dashed blue — semantic references · thick brown — physical FKs · dotted purple — confirmed application accesses.</p>
     </div>
     <div class="graph" tabindex="0" role="region" aria-label="Scrollable diagram">{{.Overview.SVG}}</div>
@@ -86,7 +86,8 @@
       <h3>Domain model</h3>
       {{if .Domain.SVG}}
       <div class="graph-controls">
-        <button type="button" data-fit aria-pressed="false">Fit to width</button>
+        <button type="button" data-zoom-reset>Reset zoom</button>
+        <button type="button" data-fit>Fit to screen</button>
         {{if .Domain.HasForeign}}<button type="button" data-foreign-toggle aria-pressed="false">Show foreign modules</button>
         {{end}}
         <p class="legend">? = unknown cardinality. Dashed boxes are objects from another module (hidden by default). Click an object to open its description.</p>
@@ -98,7 +99,8 @@
       <h3>ERD</h3>
       {{if .Schema.SVG}}
       <div class="graph-controls">
-        <button type="button" data-fit aria-pressed="false">Fit to width</button>
+        <button type="button" data-zoom-reset>Reset zoom</button>
+        <button type="button" data-fit>Fit to screen</button>
         {{if .Schema.HasForeign}}<button type="button" data-foreign-toggle aria-pressed="false">Show foreign modules</button>
         {{end}}
         <p class="legend">Dashed boxes are tables from another module (hidden by default). Click a table to open its description.</p>
@@ -366,19 +368,69 @@
     }
   }
 
-  for (const btn of document.querySelectorAll('[data-fit]')) {
-    btn.addEventListener('click', () => {
-      const graph = btn.parentElement.parentElement.querySelector('.graph');
-      const enabled = graph.classList.toggle('fit-width');
-      btn.setAttribute('aria-pressed', String(enabled));
+  // Diagram zoom: Cmd+wheel scales around the cursor; "Fit to screen" and
+  // "Reset zoom" drive the same per-graph scale. Inline width/height keep the
+  // scrollable area in step with the scaled SVG.
+  const ZOOM_MIN = 0.2;
+  const ZOOM_MAX = 5;
+  const PT = 96 / 72; // Graphviz sizes its SVGs in points.
+  for (const graph of document.querySelectorAll('div.graph')) {
+    const svg = graph.querySelector('svg');
+    if (!svg) continue;
+    const controls = graph.previousElementSibling;
+    const fitBtn = controls && controls.querySelector('[data-fit]');
+    const resetBtn = controls && controls.querySelector('[data-zoom-reset]');
+    const viewBox = svg.viewBox && svg.viewBox.baseVal;
+    const naturalW = viewBox && viewBox.width ? viewBox.width * PT : svg.clientWidth;
+    const naturalH = viewBox && viewBox.height ? viewBox.height * PT : svg.clientHeight;
+    if (!naturalW || !naturalH) continue;
+    const style = getComputedStyle(graph);
+    const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    let scale = 1;
+    const apply = () => {
+      svg.style.width = naturalW * scale + 'px';
+      svg.style.height = naturalH * scale + 'px';
+    };
+    const recenter = () => {
+      graph.scrollLeft = 0;
+      graph.scrollTop = 0;
+    };
+    if (resetBtn) resetBtn.addEventListener('click', () => {
+      scale = 1;
+      apply();
+      recenter();
     });
+    if (fitBtn) fitBtn.addEventListener('click', () => {
+      scale = Math.min(1, (graph.clientWidth - padX) / naturalW, (graph.clientHeight - padY) / naturalH);
+      apply();
+      recenter();
+    });
+    graph.addEventListener('wheel', event => {
+      if (!event.metaKey) return;
+      event.preventDefault();
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const step = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1);
+      const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, scale * Math.exp(-step * 0.0015)));
+      if (next === scale) return;
+      // Keep the diagram point under the cursor fixed while the scale changes.
+      const fx = (event.clientX - rect.left) / rect.width;
+      const fy = (event.clientY - rect.top) / rect.height;
+      const leftAtZero = rect.left + graph.scrollLeft;
+      const topAtZero = rect.top + graph.scrollTop;
+      scale = next;
+      apply();
+      graph.scrollLeft = leftAtZero - (event.clientX - fx * naturalW * scale);
+      graph.scrollTop = topAtZero - (event.clientY - fy * naturalH * scale);
+    }, { passive: false });
   }
 
   // Each diagram with foreign entities gets its own toggle; foreign nodes and
   // the edges touching them stay hidden until the user asks to show them.
   for (const btn of document.querySelectorAll('[data-foreign-toggle]')) {
     btn.addEventListener('click', () => {
-      const graph = btn.parentElement.parentElement.querySelector('.graph');
+      const graph = btn.parentElement.parentElement.querySelector('div.graph');
       const shown = graph.classList.toggle('show-foreign');
       btn.setAttribute('aria-pressed', String(shown));
       btn.textContent = shown ? 'Hide foreign modules' : 'Show foreign modules';
