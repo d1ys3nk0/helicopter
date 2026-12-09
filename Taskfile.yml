@@ -1,0 +1,14 @@
+---
+
+version: '3'
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - task --list
+
+  go:install:
+    desc: Install the hlcr binary into GOBIN (go install)
+    cmds:
+      - go install ./cmd/hlcr
