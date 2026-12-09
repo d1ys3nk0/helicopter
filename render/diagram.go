@@ -428,7 +428,7 @@ func diagramDOT(sid string, s *model.System, spec diagramSpec) (string, bool, bo
 			attributes += `, class="foreign_edge"`
 			hasForeign = true
 		}
-		writeDiagramEdge(&b, sid, spec.context(sid), graphID, e, attributes)
+		writeDiagramEdge(&b, sid, spec.context(sid), graphID, e, attributes, spec.curated != nil)
 	}
 	for _, ref := range keys(nodes) {
 		var kind, label, nodeOwner string
@@ -455,7 +455,7 @@ func diagramDOT(sid string, s *model.System, spec diagramSpec) (string, bool, bo
 	return b.String(), len(nodes) > 0, hasForeign
 }
 
-func writeDiagramEdge(b *strings.Builder, sid, context, graphID string, e model.Edge, attributes string) {
+func writeDiagramEdge(b *strings.Builder, sid, context, graphID string, e model.Edge, attributes string, hideKnownCounts bool) {
 	label, tooltip := domainEdgeLabel(e), e.Kind+" · "+e.Name
 	if e.Kind == "physical_fk" {
 		label = strings.Join(foreignKeyPairs(e), "\n")
@@ -468,10 +468,17 @@ func writeDiagramEdge(b *strings.Builder, sid, context, graphID string, e model.
 			label += "\nvia " + typeName(short)
 		}
 	}
+	tailLabel, headLabel := e.SourceCardinality, e.TargetCardinality
+	tailMarker, headMarker := cardinalityMarker(tailLabel), cardinalityMarker(headLabel)
+	if hideKnownCounts && tailMarker != "none" {
+		tailLabel = ""
+	}
+	if hideKnownCounts && headMarker != "none" {
+		headLabel = ""
+	}
 	fmt.Fprintf(b, "%s -> %s [id=%q, label=%s, dir=both, arrowtail=%s, arrowhead=%s, taillabel=%q, headlabel=%q, tooltip=%s%s];\n",
 		dotText(e.From.Ref()), dotText(e.To.Ref()), id(graphID, e.ID), dotText(label),
-		cardinalityMarker(e.SourceCardinality), cardinalityMarker(e.TargetCardinality),
-		e.SourceCardinality, e.TargetCardinality, dotText(tooltip), attributes)
+		tailMarker, headMarker, tailLabel, headLabel, dotText(tooltip), attributes)
 }
 
 func foreignKeyPairs(e model.Edge) []string {

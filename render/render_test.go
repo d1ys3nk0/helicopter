@@ -274,8 +274,8 @@ func TestCuratedDomainViewsAndRelationshipDetails(t *testing.T) {
 		"        description: A part can appear in several shipments.", "        description: 'Cites <img src=x onerror=alert(82)> as text.'",
 		"        to: {type: inventory/Part, cardinality: '0..1'}", "        to: {type: inventory/Part, cardinality: '0..1'}\n        via: dispatch/ShipmentPartLink",
 		"    domain_views:\n", "    domain_views:\n      summary:\n        title: Summary\n        nodes: {inventory/Shelf: Stored shelf}\n        relations: []\n",
-		"        relations: [shipment_owner_part]\n", "        relations: [shipment_owner_part, shipment_tracking]\n",
-		"    domain_relations:\n", "    domain_relations:\n      shipment_tracking:\n        kind: association\n        from: {type: dispatch/Shipment, cardinality: '1..*'}\n        to: {type: inventory/Part, cardinality: '?'}\n        evidence: {source: service, path: app/Shipment.java, line: 9}\n",
+		"        relations: [shipment_owner_part]\n", "        relations: [shipment_owner_part, shipment_tracking, shipment_record]\n",
+		"    domain_relations:\n", "    domain_relations:\n      shipment_tracking:\n        kind: association\n        from: {type: dispatch/Shipment, cardinality: '1..*'}\n        to: {type: inventory/Part, cardinality: '?'}\n        evidence: {source: service, path: app/Shipment.java, line: 9}\n      shipment_record:\n        kind: association\n        from: {type: dispatch/Shipment, cardinality: '1'}\n        to: {type: inventory/Part, cardinality: '1'}\n        evidence: {source: service, path: app/Shipment.java, line: 10}\n",
 		"          shipping.shipments:\n", "            unique_keys:\n              part_key: {columns: [id, code]}\n          shipping.shipments:\n",
 		"              part_id: {type: uuid, nullable: true, description: The selected part.}\n", "              part_id: {type: uuid, nullable: false, description: The selected part.}\n              part_code: {type: text, nullable: false}\n",
 		"                columns: [part_id]", "                columns: [part_id, part_code]",
@@ -329,10 +329,13 @@ func TestCuratedDomainViewsAndRelationshipDetails(t *testing.T) {
 	if foreign || strings.Contains(domain, `"dispatch/ShipmentPartLink" [`) {
 		t.Errorf("curated view added or marked nodes beyond its selection:\n%s", domain)
 	}
+	module, _, _ := diagramDOT("workshop", s, diagramSpec{name: "dispatch", kind: domainView})
 	database, _, _ := diagramDOT("workshop", s, diagramSpec{name: "dispatch", kind: databaseView})
 	for _, check := range []struct{ dot, endpoints, cardinalities string }{
-		{domain, `"inventory/Part" -> "dispatch/Shipment"`, `dir=both, arrowtail=teeodot, arrowhead=crowodot, taillabel="0..1", headlabel="0..*"`},
-		{domain, `"dispatch/Shipment" -> "inventory/Part"`, `dir=both, arrowtail=crowtee, arrowhead=none, taillabel="1..*", headlabel="?"`},
+		{domain, `"inventory/Part" -> "dispatch/Shipment"`, `dir=both, arrowtail=teeodot, arrowhead=crowodot, taillabel="", headlabel=""`},
+		{module, `"inventory/Part" -> "dispatch/Shipment"`, `dir=both, arrowtail=teeodot, arrowhead=crowodot, taillabel="0..1", headlabel="0..*"`},
+		{domain, `"dispatch/Shipment" -> "inventory/Part"`, `dir=both, arrowtail=crowtee, arrowhead=none, taillabel="", headlabel="?"`},
+		{domain, `"dispatch/Shipment" -> "inventory/Part"`, `dir=both, arrowtail=teetee, arrowhead=teetee, taillabel="", headlabel=""`},
 		{database, `"db/shipping.shipments" -> "db/warehouse.parts"`, `dir=both, arrowtail=crowodot, arrowhead=teetee, taillabel="0..*", headlabel="1"`},
 	} {
 		matched := false
