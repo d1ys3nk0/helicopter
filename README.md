@@ -4,7 +4,7 @@ Helicopter validates source-linked models with inline descriptions for architect
 
 ## Validate a model
 
-Build with Go 1.23 or later. The executable contains the model JSON Schema and validates local files offline.
+Build with Go 1.27 or later. The executable contains the model JSON Schema and validates local files offline.
 
 ```sh
 go build -o /tmp/hlcr ./cmd/hlcr
